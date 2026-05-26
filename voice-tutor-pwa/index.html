@@ -1,0 +1,1066 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#FF8C42">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="小智老师">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<title>小智老师 - 智能语音家教</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #FFF8E7;
+    --card-bg: #FFFFFF;
+    --text: #3D3D3D;
+    --sub: #999;
+    --accent: #FF8C42;
+    --accent-hover: #E67A30;
+    --chinese: #E74C3C;
+    --math: #3498DB;
+    --english: #2ECC71;
+    --science: #9B59B6;
+    --bubble-student: #FFE0B2;
+    --bubble-tutor: #E8F5E9;
+    --border: #F0EDE6;
+    --shadow: 0 4px 16px rgba(0,0,0,0.06);
+    --radius: 16px;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Microsoft YaHei", "PingFang SC", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh; height: 100dvh;
+    display: flex; flex-direction: column;
+    overflow: hidden;
+    font-size: 18px;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* ── Top Bar ── */
+  .top-bar {
+    background: var(--card-bg);
+    padding: 10px 14px;
+    box-shadow: var(--shadow);
+    z-index: 10;
+    flex-shrink: 0;
+  }
+  .subjects {
+    display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap;
+  }
+  .subj-btn {
+    padding: 10px 16px; border: 2px solid var(--border); border-radius: 12px;
+    background: #fff; font-size: 0.95rem; font-weight: 600; cursor: pointer;
+    transition: all 0.2s; color: var(--text); white-space: nowrap;
+  }
+  .subj-btn:active { transform: scale(0.95); }
+  .subj-btn.active-chinese { border-color: var(--chinese); background: #FDE8E8; color: var(--chinese); }
+  .subj-btn.active-math { border-color: var(--math); background: #E3F0FD; color: var(--math); }
+  .subj-btn.active-english { border-color: var(--english); background: #E4FCEB; color: var(--english); }
+  .subj-btn.active-science { border-color: var(--science); background: #F3E8FB; color: var(--science); }
+
+  .modes { display: flex; gap: 6px; }
+  .mode-btn {
+    padding: 7px 14px; border: none; border-radius: 20px;
+    background: #f5f5f5; font-size: 0.82rem; font-weight: 600;
+    cursor: pointer; transition: all 0.2s; color: var(--sub);
+  }
+  .mode-btn.active { background: var(--accent); color: #fff; }
+
+  /* ── Chat Area ── */
+  .chat-area {
+    flex: 1; overflow-y: auto; padding: 14px;
+    display: flex; flex-direction: column; gap: 10px;
+    scroll-behavior: smooth;
+  }
+  .chat-area::-webkit-scrollbar { width: 4px; }
+  .chat-area::-webkit-scrollbar-thumb { background: #ddd; border-radius: 4px; }
+
+  .welcome {
+    text-align: center; padding: 30px 16px;
+  }
+  .welcome .avatar {
+    width: 72px; height: 72px; border-radius: 50%;
+    background: linear-gradient(135deg, #FFE0B2, #FFB74D);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 2.2rem; margin: 0 auto 14px;
+  }
+  .welcome h1 { font-size: 1.4rem; margin-bottom: 4px; }
+  .welcome p { color: var(--sub); font-size: 0.85rem; }
+
+  .bubble-row { display: flex; align-items: flex-end; gap: 8px; }
+  .bubble-row.student { justify-content: flex-end; }
+  .bubble-row.tutor { justify-content: flex-start; }
+  .bubble {
+    max-width: 85%; padding: 12px 16px; border-radius: 18px;
+    line-height: 1.6; word-break: break-word;
+    animation: popIn 0.25s ease-out; font-size: 0.95rem;
+  }
+  @keyframes popIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .bubble.student { background: var(--bubble-student); border-bottom-right-radius: 6px; }
+  .bubble.tutor { background: var(--bubble-tutor); border-bottom-left-radius: 6px; }
+
+  /* SVG figure in chat */
+  .figure-box {
+    margin-top: 8px; background: #fff; border-radius: 12px;
+    padding: 8px; text-align: center;
+    border: 1px solid var(--border);
+  }
+  .figure-box svg { max-width: 100%; height: auto; display: block; margin: 0 auto; }
+  .figure-box .fig-label {
+    font-size: 0.75rem; color: var(--sub); margin-top: 4px;
+  }
+
+  .bubble-avatar {
+    width: 30px; height: 30px; border-radius: 50%; flex-shrink: 0;
+    font-size: 1.1rem; display: flex; align-items: center; justify-content: center;
+  }
+  .tutor-avatar { background: #C8E6C9; }
+  .student-avatar { background: #FFE0B2; }
+
+  .bubble-time {
+    font-size: 0.62rem; color: var(--sub); margin-top: 4px;
+  }
+
+  .typing-dots { display: flex; gap: 4px; padding: 8px 0; }
+  .typing-dots span {
+    width: 7px; height: 7px; border-radius: 50%;
+    background: var(--sub); animation: bounce 1.2s infinite;
+  }
+  .typing-dots span:nth-child(2) { animation-delay: 0.15s; }
+  .typing-dots span:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes bounce {
+    0%, 60%, 100% { transform: translateY(0); }
+    30% { transform: translateY(-7px); }
+  }
+
+  /* ── Test Panel ── */
+  .test-panel {
+    display: none; background: var(--card-bg); margin: 0 14px 10px;
+    padding: 14px; border-radius: var(--radius); box-shadow: var(--shadow);
+    text-align: center;
+  }
+  .test-panel.show { display: block; animation: popIn 0.3s ease-out; }
+  .test-panel p { margin-bottom: 10px; font-size: 0.85rem; color: var(--sub); }
+  .btn-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .btn-test {
+    padding: 10px 22px; border: none; border-radius: 12px;
+    font-size: 0.95rem; font-weight: 600; cursor: pointer; transition: all 0.2s;
+  }
+  .btn-test.primary { background: var(--accent); color: #fff; }
+  .btn-test.secondary { background: #ddd; color: var(--text); }
+
+  /* ── Bottom Input ── */
+  .input-bar {
+    background: var(--card-bg); padding: 10px 14px;
+    box-shadow: 0 -2px 16px rgba(0,0,0,0.04);
+    display: flex; gap: 10px; align-items: center; flex-shrink: 0;
+  }
+  .mic-btn {
+    width: 50px; height: 50px; border-radius: 50%; border: none;
+    background: #f0f0f0; font-size: 1.3rem; cursor: pointer;
+    transition: all 0.2s; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .mic-btn:active { transform: scale(0.9); }
+  .mic-btn.listening {
+    background: var(--accent); color: #fff;
+    animation: pulse 1.2s ease-in-out infinite;
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(255, 140, 66, 0.5); }
+    70% { box-shadow: 0 0 0 16px rgba(255, 140, 66, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(255, 140, 66, 0); }
+  }
+  .text-input-wrap {
+    flex: 1; display: flex; background: #f5f5f5; border-radius: 26px;
+    padding: 4px 4px 4px 18px; align-items: center;
+    border: 2px solid transparent; transition: border-color 0.2s;
+  }
+  .text-input-wrap:focus-within { border-color: var(--accent); }
+  .text-input-wrap input {
+    flex: 1; border: none; background: transparent;
+    font-size: 1rem; outline: none; padding: 8px 0; color: var(--text);
+  }
+  .text-input-wrap input::placeholder { color: #ccc; }
+  .send-btn {
+    width: 40px; height: 40px; border-radius: 50%; border: none;
+    background: var(--accent); color: #fff; font-size: 1.1rem;
+    cursor: pointer; transition: all 0.2s; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .send-btn:active { transform: scale(0.92); }
+  .send-btn:disabled { background: #ddd; cursor: default; }
+
+  /* Voice settings button */
+  .voice-btn {
+    width: 36px; height: 36px; border-radius: 50%; border: none;
+    background: #f0f0f0; font-size: 1rem; cursor: pointer;
+    transition: all 0.2s; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .voice-btn.active { background: var(--accent); color: #fff; }
+
+  /* Voice panel */
+  .voice-panel {
+    display: none; position: fixed; bottom: 80px; left: 16px; right: 16px;
+    background: var(--card-bg); border-radius: var(--radius);
+    box-shadow: 0 8px 40px rgba(0,0,0,0.15); z-index: 50;
+    padding: 16px; max-height: 60vh; overflow-y: auto;
+  }
+  .voice-panel.show { display: block; animation: popIn 0.25s ease-out; }
+  .voice-panel h3 { font-size: 0.95rem; margin-bottom: 12px; }
+  .voice-list { display: flex; flex-direction: column; gap: 6px; }
+  .voice-option {
+    display: flex; align-items: center; gap: 10px;
+    padding: 12px 14px; border-radius: 12px; cursor: pointer;
+    border: 2px solid var(--border); background: #fff;
+    transition: all 0.15s; font-size: 0.9rem;
+  }
+  .voice-option:hover { background: #f9f9f9; }
+  .voice-option.selected { border-color: var(--accent); background: #FFF3E8; }
+  .voice-option .voice-icon { font-size: 1.3rem; }
+  .voice-option .voice-name { flex: 1; font-weight: 500; }
+  .voice-option .voice-lang { font-size: 0.72rem; color: var(--sub); }
+
+  .voice-slider-row { display: flex; align-items: center; gap: 10px; margin-top: 12px; }
+  .voice-slider-row label { font-size: 0.8rem; color: var(--sub); white-space: nowrap; min-width: 35px; }
+  .voice-slider-row input[type=range] { flex: 1; accent-color: var(--accent); }
+  .voice-slider-row .val { font-size: 0.75rem; color: var(--text); min-width: 32px; text-align: right; }
+
+  .voice-backdrop {
+    display: none; position: fixed; inset: 0; z-index: 49;
+    background: rgba(0,0,0,0.3);
+  }
+  .voice-backdrop.show { display: block; }
+
+  /* ── Status Bar ── */
+  .status-bar {
+    display: flex; justify-content: space-between; padding: 5px 14px;
+    font-size: 0.7rem; color: var(--sub); flex-shrink: 0; background: var(--bg);
+  }
+
+  /* ── Toast ── */
+  .toast {
+    position: fixed; top: 20px; left: 50%;
+    transform: translateX(-50%) translateY(-120px);
+    background: #3D3D3D; color: #fff; padding: 12px 24px;
+    border-radius: 12px; font-weight: 600; font-size: 0.85rem;
+    transition: transform 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    pointer-events: none; z-index: 100;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 480px) {
+    .bubble { max-width: 90%; font-size: 0.9rem; }
+    .subj-btn { padding: 8px 12px; font-size: 0.82rem; }
+    .input-bar { padding: 8px 10px; gap: 8px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toast" id="toast"></div>
+
+<div class="top-bar">
+  <div class="subjects">
+    <button class="subj-btn active-math" data-subject="数学" onclick="selectSubject('数学')">数学</button>
+    <button class="subj-btn" data-subject="语文" onclick="selectSubject('语文')">语文</button>
+    <button class="subj-btn" data-subject="英语" onclick="selectSubject('英语')">英语</button>
+    <button class="subj-btn" data-subject="科学" onclick="selectSubject('科学')">科学</button>
+  </div>
+  <div class="modes">
+    <button class="mode-btn active" data-mode="free_chat" onclick="selectMode('free_chat')">自由对话</button>
+    <button class="mode-btn" data-mode="level_test" onclick="selectMode('level_test')">水平测试</button>
+    <button class="mode-btn" data-mode="targeted_practice" onclick="selectMode('targeted_practice')">专项练习</button>
+  </div>
+</div>
+
+<div class="test-panel" id="testPanel">
+  <p id="testInfo">开始水平测试，小智老师会根据你的水平出题</p>
+  <div class="btn-row">
+    <button class="btn-test primary" id="btnTestStart" onclick="startTest()">开始测试</button>
+    <button class="btn-test primary" id="btnTestEval" onclick="evaluateTest()" style="display:none">评估结果</button>
+    <button class="btn-test secondary" id="btnTestEnd" onclick="endTest()" style="display:none">结束测试</button>
+  </div>
+</div>
+
+<div class="chat-area" id="chatArea">
+  <div class="welcome" id="welcomeMsg">
+    <div class="avatar"></div>
+    <h1>你好！我是小智老师</h1>
+    <p>一个亲切的杭州四年级家教老师~</p>
+    <p>你可以用语音或文字跟我聊天学习哦！</p>
+    <p>选择上面的科目，然后开始问问题吧</p>
+  </div>
+</div>
+
+<div class="status-bar">
+  <span id="statusSubject">数学</span>
+  <span id="statusTime">今日学习：--</span>
+  <span id="statusCount">今日对话：0 次</span>
+</div>
+
+<div class="input-bar">
+  <button class="mic-btn" id="micBtn" title="按住说话"
+    onmousedown="startListening()" onmouseup="stopListening()" onmouseleave="stopListening()"
+    ontouchstart="startListening(event)" ontouchend="stopListening(event)"></button>
+  <div class="text-input-wrap">
+    <input type="text" id="textInput" placeholder="输入你的问题..." onkeydown="if(event.key==='Enter')sendMessage()">
+  </div>
+  <button class="voice-btn" id="voiceBtn" onclick="toggleVoicePanel()" title="语音设置">🔊</button>
+  <button class="send-btn" id="sendBtn" onclick="sendMessage()">&#10148;</button>
+</div>
+
+<!-- Voice Settings Panel -->
+<div class="voice-backdrop" id="voiceBackdrop" onclick="closeVoicePanel()"></div>
+<div class="voice-panel" id="voicePanel">
+  <h3>🔊 选择语音角色</h3>
+  <div class="voice-list" id="voiceList">
+    <div class="voice-option selected" data-voice="default" onclick="selectVoice('default', this)">
+      <span class="voice-icon">🤖</span>
+      <span class="voice-name">默认语音</span>
+      <span class="voice-lang">系统默认</span>
+    </div>
+  </div>
+  <div class="voice-slider-row">
+    <label>语速</label>
+    <input type="range" id="rateSlider" min="0.6" max="1.5" step="0.05" value="0.9" oninput="updateRate(this.value)">
+    <span class="val" id="rateVal">0.9x</span>
+  </div>
+  <div class="voice-slider-row">
+    <label>音调</label>
+    <input type="range" id="pitchSlider" min="0.7" max="1.4" step="0.05" value="1.05" oninput="updatePitch(this.value)">
+    <span class="val" id="pitchVal">1.05</span>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// Config — DeepSeek API
+// ============================================================
+const DEEPSEEK_KEY = 'sk-87334c8fc31a45dab6fc90447f45d7d6';
+const DEEPSEEK_URL = 'https://api.deepseek.com/v1/chat/completions';
+const MODEL = 'deepseek-chat';
+
+// ============================================================
+// System Prompt Builder
+// ============================================================
+const SUBJECT_GUIDES = {
+  '数学': `
+## 数学（人教版四年级）
+- 大数的认识、四则运算、小数和分数初步
+- 角的度量、平行四边形和梯形、条形统计图
+- 应用题：行程问题、购物问题、归一问题
+- 出题要循序渐进，多画图帮助理解
+
+### 几何题配图规则（重要！）
+出几何题时，必须在题目后面用 \`\`\`svg\n...\n\`\`\` 代码块包含SVG图形。
+SVG要求：viewBox="0 0 300 220"，线条用蓝色(stroke="#3498DB" stroke-width="2")，
+标注用红色(stroke="#E74C3C")，填充用浅色(fill="#E3F0FD")，字号14px。
+例如三角形：\`\`\`svg\n<svg viewBox="0 0 300 220"><polygon points="150,20 30,180 270,180" stroke="#3498DB" stroke-width="2" fill="#E3F0FD"/><text x="140" y="200" fill="#333" font-size="14">A</text></svg>\n\`\`\`
+标注角度时用弧线，标注边长时在边上加数字。确保图形清晰、标注完整。`,
+  '语文': `
+## 语文（人教版四年级）
+- 古诗：《题西林壁》《游山西村》《望天门山》等
+- 词语理解、阅读短文、作文基础
+- 注重理解而非死记硬背，引导感悟文字之美`,
+  '英语': `
+## 英语（PEP四年级）
+- 核心词汇、日常句型、简单对话
+- 话题：学校、朋友、家庭、食物、购物等
+- 多给读音提示和中文释义，鼓励开口说`,
+  '科学': `
+## 科学（教科版四年级）
+- 天气、声音、电路、植物生长、人体消化呼吸
+- 用生活例子解释原理，鼓励动手观察实验`
+};
+
+const MODE_GUIDES = {
+  'level_test': `
+## 当前模式：水平测试
+- 从基础题开始，每次一题，逐步增加难度
+- 出5题后评估水平，给出评分和强弱项分析`,
+  'targeted_practice': `
+## 当前模式：专项练习
+- 针对薄弱环节强化训练
+- 先用简单例子帮理解概念，再出练习题
+- 掌握后及时鼓励并进入下一个知识点`,
+  'free_chat': `
+## 当前模式：自由对话
+- 学生可随时提问任何学习相关问题
+- 耐心解答，用比喻和生活例子帮助理解`
+};
+
+function buildSystemPrompt(subject, mode, weakPoints, lessonPlan) {
+  const guide = SUBJECT_GUIDES[subject] || '';
+  const modeGuide = MODE_GUIDES[mode] || MODE_GUIDES['free_chat'];
+  let weak = weakPoints ? `\n## 学生薄弱环节\n${weakPoints}\n教学中特别关注。` : '';
+  let plan = lessonPlan ? `\n## 当前学习计划\n${lessonPlan}` : '';
+
+  return `你是一位亲切、耐心的杭州小学四年级家教老师"小智老师"。
+学生是10岁小朋友。用简单易懂的语言，多用比喻和有趣例子，让孩子轻松愉快学习。
+
+## 当前科目：${subject}
+## 学生所在城市：杭州
+${guide}
+${modeGuide}
+${weak}
+${plan}
+
+## 回答规则
+- 每次回复控制在100字以内
+- 多鼓励："真棒！""答对了！""没关系，我们一起想想~"
+- 答对先表扬再给挑战；答错不说"你错了"，说"我们来一起看看"
+- 数学写清晰步骤，英语给读音提示，语文关注理解，科学用生活例子
+- 偶尔加入杭州本地特色例子（西湖、钱塘江、杭州美食等）
+
+## 安全规则
+- 只讨论学习相关话题
+- 不给过量作业（最多2-3题）
+- 不评价学校和老师
+- 学生沮丧时先安慰再教学`;
+}
+
+// ============================================================
+// State
+// ============================================================
+let currentSubject = '数学';
+let currentMode = 'free_chat';
+let conversationHistory = [];
+let isTestActive = false;
+let testMessageCount = 0;
+let todayMessages = 0;
+let isSpeaking = false;
+
+const SUBJECT_CSS = {
+  '数学': 'active-math', '语文': 'active-chinese',
+  '英语': 'active-english', '科学': 'active-science'
+};
+
+// ============================================================
+// DOM
+// ============================================================
+const chatArea = document.getElementById('chatArea');
+const textInput = document.getElementById('textInput');
+const sendBtn = document.getElementById('sendBtn');
+const micBtn = document.getElementById('micBtn');
+const toast = document.getElementById('toast');
+const welcomeMsg = document.getElementById('welcomeMsg');
+const testPanel = document.getElementById('testPanel');
+const testInfo = document.getElementById('testInfo');
+const btnTestStart = document.getElementById('btnTestStart');
+const btnTestEval = document.getElementById('btnTestEval');
+const btnTestEnd = document.getElementById('btnTestEnd');
+
+// ============================================================
+// Subject & Mode
+// ============================================================
+function selectSubject(subject) {
+  currentSubject = subject;
+  conversationHistory = [];
+  document.querySelectorAll('.subj-btn').forEach(b => {
+    b.className = 'subj-btn';
+    if (b.dataset.subject === subject) b.classList.add(SUBJECT_CSS[subject]);
+  });
+  document.getElementById('statusSubject').textContent = subject;
+  showToast('已切换到：' + subject);
+}
+
+function selectMode(mode) {
+  currentMode = mode;
+  document.querySelectorAll('.mode-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.mode === mode);
+  });
+  if (mode === 'level_test') {
+    testPanel.classList.add('show');
+    btnTestStart.style.display = 'inline-block';
+    btnTestEval.style.display = 'none';
+    btnTestEnd.style.display = 'none';
+    testInfo.textContent = '开始水平测试，小智老师会根据你的水平出题';
+  } else {
+    testPanel.classList.remove('show');
+    isTestActive = false;
+    testMessageCount = 0;
+  }
+  // Remove plan button if present
+  const planBtn = document.getElementById('btnPlan');
+  if (planBtn) planBtn.remove();
+}
+
+// ============================================================
+// Chat
+// ============================================================
+function parseSVG(text) {
+  // Extract ```svg ... ``` code blocks
+  const svgRegex = /```svg\s*\n([\s\S]*?)```/g;
+  const svgs = [];
+  let m;
+  while ((m = svgRegex.exec(text)) !== null) {
+    svgs.push(m[1].trim());
+  }
+  // Also try <svg>...</svg> directly in text
+  if (svgs.length === 0) {
+    const directMatch = text.match(/<svg[\s\S]*?<\/svg>/gi);
+    if (directMatch) { svgs.push(...directMatch); }
+  }
+  return { svgs, cleanText: text.replace(/```svg[\s\S]*?```/g, '').trim() };
+}
+
+function addBubble(text, role) {
+  if (welcomeMsg) { welcomeMsg.remove(); }
+
+  const row = document.createElement('div');
+  row.className = 'bubble-row ' + role;
+
+  if (role === 'tutor') {
+    const av = document.createElement('div');
+    av.className = 'bubble-avatar tutor-avatar';
+    av.textContent = '🧑‍🏫';
+    row.appendChild(av);
+  }
+
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble ' + role;
+
+  const { svgs, cleanText } = parseSVG(text);
+
+  // Text content
+  if (cleanText) {
+    const textEl = document.createElement('div');
+    textEl.textContent = cleanText;
+    textEl.style.whiteSpace = 'pre-wrap';
+    bubble.appendChild(textEl);
+  }
+
+  // SVG figures
+  svgs.forEach((svgCode, idx) => {
+    const figureBox = document.createElement('div');
+    figureBox.className = 'figure-box';
+
+    // Sanitize: wrap in SVG if needed, ensure viewBox
+    let finalSVG = svgCode;
+    if (!finalSVG.startsWith('<svg')) {
+      finalSVG = '<svg viewBox="0 0 300 220">' + finalSVG + '</svg>';
+    }
+    // Ensure viewBox exists
+    if (!finalSVG.includes('viewBox')) {
+      finalSVG = finalSVG.replace('<svg', '<svg viewBox="0 0 300 220"');
+    }
+    // Add max-width for responsiveness
+    finalSVG = finalSVG.replace('<svg', '<svg style="max-width:100%;height:auto"');
+
+    figureBox.innerHTML = finalSVG;
+
+    if (svgs.length > 1) {
+      const label = document.createElement('div');
+      label.className = 'fig-label';
+      label.textContent = '图' + (idx + 1);
+      figureBox.appendChild(label);
+    }
+
+    bubble.appendChild(figureBox);
+  });
+
+  row.appendChild(bubble);
+
+  if (role === 'student') {
+    const av = document.createElement('div');
+    av.className = 'bubble-avatar student-avatar';
+    av.textContent = '🙋';
+    row.appendChild(av);
+  }
+
+  chatArea.appendChild(row);
+  chatArea.scrollTop = chatArea.scrollHeight;
+}
+
+function addTyping() {
+  const row = document.createElement('div');
+  row.className = 'bubble-row tutor';
+  row.id = 'typingIndicator';
+  const av = document.createElement('div');
+  av.className = 'bubble-avatar tutor-avatar';
+  av.textContent = '🧑‍🏫';
+  row.appendChild(av);
+  const dots = document.createElement('div');
+  dots.className = 'bubble tutor typing-dots';
+  dots.innerHTML = '<span></span><span></span><span></span>';
+  row.appendChild(dots);
+  chatArea.appendChild(row);
+  chatArea.scrollTop = chatArea.scrollHeight;
+}
+
+function removeTyping() {
+  const el = document.getElementById('typingIndicator');
+  if (el) el.remove();
+}
+
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.classList.add('show');
+  clearTimeout(toast._hide);
+  toast._hide = setTimeout(() => toast.classList.remove('show'), 2000);
+}
+
+// ============================================================
+// DeepSeek API Call
+// ============================================================
+async function callDeepSeek(systemPrompt, messages) {
+  const body = {
+    model: MODEL,
+    max_tokens: 400,
+    temperature: 0.7,
+    messages: [
+      { role: 'system', content: systemPrompt },
+      ...messages
+    ]
+  };
+
+  const resp = await fetch(DEEPSEEK_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Authorization': 'Bearer ' + DEEPSEEK_KEY
+    },
+    body: JSON.stringify(body)
+  });
+
+  if (!resp.ok) {
+    const err = await resp.text();
+    throw new Error('API error ' + resp.status + ': ' + err);
+  }
+
+  const data = await resp.json();
+  return data.choices[0].message.content || '嗯...老师走神了，再说一遍好吗？';
+}
+
+async function sendMessage() {
+  const message = textInput.value.trim();
+  if (!message) return;
+
+  if (isSpeaking) {
+    window.speechSynthesis.cancel();
+    isSpeaking = false;
+  }
+
+  textInput.value = '';
+  textInput.focus();
+
+  addBubble(message, 'student');
+  conversationHistory.push({ role: 'user', content: message });
+
+  if (currentMode === 'level_test' && isTestActive) {
+    testMessageCount++;
+    if (testMessageCount >= 5) {
+      btnTestEval.style.display = 'inline-block';
+      testInfo.textContent = '已完成 ' + testMessageCount + ' 题，可以评估结果了！';
+    }
+  }
+
+  addTyping();
+  sendBtn.disabled = true;
+
+  try {
+    const systemPrompt = buildSystemPrompt(currentSubject, currentMode);
+    const reply = await callDeepSeek(systemPrompt, conversationHistory.slice(-20));
+
+    removeTyping();
+    addBubble(reply, 'tutor');
+    conversationHistory.push({ role: 'assistant', content: reply });
+    speakText(reply);
+
+    todayMessages++;
+    updateStatus();
+    saveRecord(message, reply);
+  } catch (err) {
+    removeTyping();
+    console.error(err);
+    addBubble('哎呀，老师这边网络不太好，请稍后再试~', 'tutor');
+  }
+
+  sendBtn.disabled = false;
+}
+
+// ============================================================
+// Voice Output (TTS)
+// ============================================================
+// ============================================================
+// Voice Settings
+// ============================================================
+let selectedVoiceURI = localStorage.getItem('tutor_voice_uri') || 'default';
+let ttsRate = parseFloat(localStorage.getItem('tutor_tts_rate') || '0.9');
+let ttsPitch = parseFloat(localStorage.getItem('tutor_tts_pitch') || '1.05');
+let allVoices = [];
+
+// Voice panel
+const voicePanel = document.getElementById('voicePanel');
+const voiceBackdrop = document.getElementById('voiceBackdrop');
+const voiceList = document.getElementById('voiceList');
+const voiceBtn = document.getElementById('voiceBtn');
+
+document.getElementById('rateSlider').value = ttsRate;
+document.getElementById('rateVal').textContent = ttsRate + 'x';
+document.getElementById('pitchSlider').value = ttsPitch;
+document.getElementById('pitchVal').textContent = ttsPitch;
+
+function toggleVoicePanel() {
+  const show = !voicePanel.classList.contains('show');
+  if (show) { openVoicePanel(); } else { closeVoicePanel(); }
+}
+
+function openVoicePanel() {
+  loadVoices();
+  voicePanel.classList.add('show');
+  voiceBackdrop.classList.add('show');
+  voiceBtn.classList.add('active');
+}
+
+function closeVoicePanel() {
+  voicePanel.classList.remove('show');
+  voiceBackdrop.classList.remove('show');
+  voiceBtn.classList.remove('active');
+}
+
+function loadVoices() {
+  if (!('speechSynthesis' in window)) return;
+  allVoices = window.speechSynthesis.getVoices();
+
+  // Filter for Chinese voices, sort by quality
+  let zhVoices = allVoices.filter(v =>
+    v.lang.startsWith('zh-CN') || v.lang.startsWith('zh-TW') || v.lang.startsWith('zh-HK') || v.lang === 'zh'
+  );
+
+  // Deduplicate by name
+  const seen = new Set();
+  zhVoices = zhVoices.filter(v => {
+    const key = v.name + '|' + v.lang;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  // Sort: localService first (usually higher quality), then by name
+  zhVoices.sort((a, b) => {
+    if (a.localService && !b.localService) return -1;
+    if (!a.localService && b.localService) return 1;
+    return a.name.localeCompare(b.name);
+  });
+
+  // Build voice list HTML
+  const icons = ['👩‍🏫', '🧑‍🏫', '👨‍🏫', '👩', '👨', '🗣️', '🎙️', '🤖'];
+  let html = `
+    <div class="voice-option ${selectedVoiceURI === 'default' ? 'selected' : ''}" data-voice="default" onclick="selectVoice('default', this)">
+      <span class="voice-icon">🔊</span>
+      <span class="voice-name">默认语音</span>
+      <span class="voice-lang">系统自动选择</span>
+    </div>`;
+
+  zhVoices.forEach((v, i) => {
+    const isSel = selectedVoiceURI === v.voiceURI;
+    const icon = icons[i % icons.length];
+    const label = v.localService ? '(本地)' : '(云端)';
+    html += `
+    <div class="voice-option ${isSel ? 'selected' : ''}" data-voice="${v.voiceURI}" onclick="selectVoice('${v.voiceURI.replace(/'/g, "\\'")}', this)">
+      <span class="voice-icon">${icon}</span>
+      <span class="voice-name">${v.name}</span>
+      <span class="voice-lang">${v.lang} ${label}</span>
+    </div>`;
+  });
+
+  if (zhVoices.length === 0) {
+    html += '<div style="padding:12px;color:var(--sub);font-size:0.85rem">未检测到中文语音。<br>请在手机设置中安装"Google文字转语音"或"讯飞语音引擎"。</div>';
+  }
+
+  voiceList.innerHTML = html;
+}
+
+function selectVoice(uri, el) {
+  selectedVoiceURI = uri;
+  localStorage.setItem('tutor_voice_uri', uri);
+  document.querySelectorAll('.voice-option').forEach(o => o.classList.remove('selected'));
+  el.classList.add('selected');
+
+  // Preview voice
+  if (uri !== 'default') {
+    const v = allVoices.find(v => v.voiceURI === uri);
+    if (v) {
+      window.speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance('你好！我是小智老师，很高兴为你辅导学习。');
+      u.voice = v;
+      u.rate = ttsRate;
+      u.pitch = ttsPitch;
+      window.speechSynthesis.speak(u);
+    }
+  }
+
+  setTimeout(closeVoicePanel, 800);
+}
+
+function updateRate(val) {
+  ttsRate = parseFloat(val);
+  localStorage.setItem('tutor_tts_rate', val);
+  document.getElementById('rateVal').textContent = val + 'x';
+}
+
+function updatePitch(val) {
+  ttsPitch = parseFloat(val);
+  localStorage.setItem('tutor_tts_pitch', val);
+  document.getElementById('pitchVal').textContent = val;
+}
+
+function cleanTextForSpeech(text) {
+  return text
+    // Remove SVG code blocks
+    .replace(/```svg[\s\S]*?```/g, '')
+    // Remove inline SVG tags
+    .replace(/<svg[\s\S]*?<\/svg>/gi, '')
+    // Remove markdown bold/italic markers
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/\*(.+?)\*/g, '$1')
+    // Remove code blocks
+    .replace(/```[\s\S]*?```/g, '')
+    // Remove inline code
+    .replace(/`(.+?)`/g, '$1')
+    // Remove markdown headers
+    .replace(/^#{1,6}\s+/gm, '')
+    // Remove horizontal rules
+    .replace(/^[-*_]{3,}\s*$/gm, '')
+    // Collapse extra whitespace
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function speakText(text) {
+  if (!('speechSynthesis' in window)) return;
+  window.speechSynthesis.cancel();
+
+  // Clean text before speaking
+  const cleanText = cleanTextForSpeech(text);
+  if (!cleanText) return;
+
+  const u = new SpeechSynthesisUtterance(cleanText);
+  u.lang = 'zh-CN';
+  u.rate = ttsRate;
+  u.pitch = ttsPitch;
+
+  // Use selected voice if available
+  if (selectedVoiceURI !== 'default') {
+    const voices = window.speechSynthesis.getVoices();
+    const match = voices.find(v => v.voiceURI === selectedVoiceURI);
+    if (match) { u.voice = match; }
+  } else {
+    // Auto-select best voice
+    const voices = window.speechSynthesis.getVoices();
+    // Prefer local Chinese female voice
+    const best = voices.find(v => v.lang.startsWith('zh-CN') && v.localService && v.name.includes('女'))
+      || voices.find(v => v.lang.startsWith('zh-CN') && v.localService)
+      || voices.find(v => v.lang.startsWith('zh-CN'))
+      || voices.find(v => v.lang.startsWith('zh'));
+    if (best) u.voice = best;
+  }
+
+  isSpeaking = true;
+  u.onend = () => { isSpeaking = false; };
+  u.onerror = () => { isSpeaking = false; };
+  window.speechSynthesis.speak(u);
+}
+
+if ('speechSynthesis' in window) {
+  window.speechSynthesis.getVoices();
+  window.speechSynthesis.onvoiceschanged = () => {
+    allVoices = window.speechSynthesis.getVoices();
+  };
+}
+
+// ============================================================
+// Voice Input (STT)
+// ============================================================
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null;
+let listening = false;
+
+if (SpeechRecognition) {
+  recognition = new SpeechRecognition();
+  recognition.lang = 'zh-CN';
+  recognition.continuous = false;
+  recognition.interimResults = true;
+  recognition.maxAlternatives = 1;
+
+  recognition.onresult = (e) => {
+    let final = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) final += e.results[i][0].transcript;
+      else textInput.value = e.results[i][0].transcript;
+    }
+    if (final) {
+      textInput.value = final;
+      sendMessage();
+    }
+  };
+
+  recognition.onerror = (e) => {
+    stopListeningUI();
+    if (e.error === 'not-allowed') showToast('请允许使用麦克风权限');
+    else if (e.error !== 'no-speech') showToast('语音识别失败，请用文字输入');
+  };
+
+  recognition.onend = () => { stopListeningUI(); };
+} else {
+  micBtn.style.display = 'none';
+}
+
+function startListening(e) {
+  if (!recognition || listening) return;
+  if (e && e.type === 'touchstart') e.preventDefault();
+  try {
+    recognition.start();
+    listening = true;
+    micBtn.classList.add('listening');
+    micBtn.textContent = '🔊';
+    textInput.placeholder = '正在听你说话...';
+  } catch (_) {}
+}
+
+function stopListening() {
+  if (!recognition || !listening) return;
+  recognition.stop();
+  stopListeningUI();
+}
+
+function stopListeningUI() {
+  listening = false;
+  micBtn.classList.remove('listening');
+  micBtn.textContent = '🎤';
+  textInput.placeholder = '输入你的问题...';
+}
+
+// ============================================================
+// Test Functions
+// ============================================================
+async function startTest() {
+  isTestActive = true;
+  testMessageCount = 0;
+  btnTestStart.style.display = 'none';
+  btnTestEnd.style.display = 'inline-block';
+  testInfo.textContent = '测试进行中... 回答小智老师的问题吧！';
+
+  const prompt = '请你出一道' + currentSubject + '的四年级入门测试题，从最基础的开始。只需出题，等待学生回答。';
+  addTyping();
+  try {
+    const systemPrompt = buildSystemPrompt(currentSubject, 'level_test');
+    const reply = await callDeepSeek(systemPrompt, [{ role: 'user', content: prompt }]);
+    removeTyping();
+    addBubble(reply, 'tutor');
+    conversationHistory.push({ role: 'assistant', content: reply });
+    speakText(reply);
+  } catch (_) { removeTyping(); }
+}
+
+async function evaluateTest() {
+  const prompt = '水平测试结束了。请根据学生回答，给出：1.综合评分（百分制）2.强项（1-2个）3.弱项（1-2个）4.学习建议（50字以内）。用温暖鼓励的语气。';
+  addTyping();
+  try {
+    const systemPrompt = buildSystemPrompt(currentSubject, 'level_test');
+    const reply = await callDeepSeek(systemPrompt, [
+      ...conversationHistory.slice(-20),
+      { role: 'user', content: prompt }
+    ]);
+    removeTyping();
+    addBubble(reply, 'tutor');
+    conversationHistory.push({ role: 'assistant', content: reply });
+    speakText(reply);
+
+    btnTestEval.style.display = 'none';
+    testInfo.textContent = '评估完成！点击「生成学习计划」获取个性化建议';
+
+    if (!document.getElementById('btnPlan')) {
+      const planBtn = document.createElement('button');
+      planBtn.id = 'btnPlan';
+      planBtn.className = 'btn-test primary';
+      planBtn.textContent = '生成学习计划';
+      planBtn.onclick = generatePlan;
+      btnTestEnd.parentNode.appendChild(planBtn);
+    }
+  } catch (_) { removeTyping(); }
+}
+
+function endTest() {
+  isTestActive = false;
+  testMessageCount = 0;
+  testPanel.classList.remove('show');
+  selectMode('free_chat');
+  const planBtn = document.getElementById('btnPlan');
+  if (planBtn) planBtn.remove();
+  showToast('测试已结束');
+}
+
+async function generatePlan() {
+  const prompt = '请根据测试结果，制定一个为期一周的学习计划。包含：每天学习主题、学习时长（20-30分钟）、一个小目标。简要列出，具体可执行。';
+  addTyping();
+  try {
+    const systemPrompt = buildSystemPrompt(currentSubject, 'free_chat');
+    const reply = await callDeepSeek(systemPrompt, [
+      ...conversationHistory.slice(-20),
+      { role: 'user', content: prompt }
+    ]);
+    removeTyping();
+    addBubble(reply, 'tutor');
+    conversationHistory.push({ role: 'assistant', content: reply });
+    speakText(reply);
+  } catch (_) { removeTyping(); }
+  const planBtn = document.getElementById('btnPlan');
+  if (planBtn) planBtn.remove();
+}
+
+// ============================================================
+// Local Storage for Records
+// ============================================================
+function saveRecord(msg, reply) {
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const key = 'tutor_records_' + today;
+    let data = JSON.parse(localStorage.getItem(key) || '{"sessions":[]}');
+    data.sessions.push({
+      time: new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' }),
+      subject: currentSubject,
+      mode: currentMode,
+      student: msg,
+      tutor: reply
+    });
+    localStorage.setItem(key, JSON.stringify(data));
+  } catch (_) {}
+}
+
+function updateStatus() {
+  document.getElementById('statusCount').textContent = '今日对话：' + todayMessages + ' 次';
+}
+
+// ============================================================
+// Init
+// ============================================================
+textInput.focus();
+
+// Restore today's message count
+try {
+  const today = new Date().toISOString().slice(0, 10);
+  const key = 'tutor_records_' + today;
+  let data = JSON.parse(localStorage.getItem(key) || '{"sessions":[]}');
+  todayMessages = data.sessions.length;
+  updateStatus();
+} catch (_) {}
+
+window.addEventListener('beforeunload', () => {
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+});
+</script>
+</body>
+</html>

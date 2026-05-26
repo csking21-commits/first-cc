@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>港股打新分析工具 — HK IPO Analyzer</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #0d1117; --card: #161b22; --elevated: #1c2333;
+    --hover: #21262d; --border: #30363d;
+    --text: #e6edf3; --text2: #8b949e; --text3: #484f58;
+    --green: #2ea043; --red: #da3633; --amber: #d29922; --blue: #58a6ff;
+    --purple: #a371f7; --teal: #39c5cf;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.5;
+  }
+
+  /* ── Header ── */
+  .header {
+    background: var(--card); border-bottom: 1px solid var(--border);
+    padding: 14px 28px; display: flex; align-items: center; justify-content: space-between;
+    position: sticky; top: 0; z-index: 50;
+  }
+  .header h1 { font-size: 1.1rem; font-weight: 700; letter-spacing: -0.01em; }
+  .header h1 span { color: var(--green); }
+  .header-actions { display: flex; gap: 10px; align-items: center; }
+  .header .updated { font-size: 0.72rem; color: var(--text2); margin-right: 8px; }
+
+  /* ── Buttons ── */
+  .btn {
+    padding: 8px 18px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--elevated); color: var(--text); cursor: pointer;
+    font-size: 0.8rem; font-weight: 600; transition: all 0.15s;
+    letter-spacing: -0.01em; white-space: nowrap;
+  }
+  .btn:hover { background: var(--hover); border-color: var(--text2); }
+  .btn-accent { background: var(--green); color: #fff; border-color: var(--green); }
+  .btn-accent:hover { filter: brightness(1.1); }
+
+  /* ── Main layout ── */
+  .main { display: flex; gap: 20px; padding: 20px 28px; max-width: 1400px; margin: 0 auto; align-items: flex-start; }
+  .left-col { flex: 1; min-width: 0; }
+  .right-col { width: 340px; flex-shrink: 0; }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 20px; margin-bottom: 16px;
+  }
+  .card-header { font-size: 0.85rem; font-weight: 700; margin-bottom: 14px; display: flex; align-items: center; gap: 8px; }
+
+  /* ── IPO Card ── */
+  .ipo-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 18px 20px; margin-bottom: 12px;
+    cursor: pointer; transition: all 0.15s; position: relative; overflow: hidden;
+  }
+  .ipo-card:hover { border-color: var(--blue); background: var(--elevated); }
+  .ipo-card:active { transform: scale(0.995); }
+
+  .ipo-top { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 10px; }
+  .ipo-code { font-size: 0.72rem; color: var(--text2); font-weight: 500; }
+  .ipo-name { font-size: 1rem; font-weight: 700; }
+  .ipo-score-badge {
+    font-size: 1.1rem; font-weight: 800; padding: 4px 12px; border-radius: 8px;
+    min-width: 56px; text-align: center;
+  }
+
+  .ipo-meta { display: flex; gap: 20px; flex-wrap: wrap; margin-bottom: 10px; }
+  .ipo-meta-item { font-size: 0.76rem; color: var(--text2); }
+  .ipo-meta-item strong { color: var(--text); }
+
+  .mult-bar-wrap { display: flex; align-items: center; gap: 8px; font-size: 0.78rem; }
+  .mult-bar {
+    flex: 1; height: 6px; background: var(--border); border-radius: 3px; overflow: hidden;
+  }
+  .mult-bar-fill { height: 100%; border-radius: 3px; transition: width 0.4s; }
+  .mult-label { font-weight: 600; min-width: 65px; text-align: right; }
+
+  .ipo-bottom { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+  .ipo-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tag {
+    font-size: 0.68rem; padding: 2px 8px; border-radius: 4px;
+    background: var(--elevated); color: var(--text2); border: 1px solid var(--border);
+  }
+  .tag.rec-strong { background: #1b3a2a; color: var(--green); border-color: #2ea04355; }
+  .tag.rec-good { background: #1b3025; color: #7cb342; border-color: #7cb34255; }
+  .tag.rec-neutral { background: #332b1a; color: var(--amber); border-color: #d2992255; }
+  .tag.rec-bad { background: #3a1b1b; color: var(--red); border-color: #da363355; }
+
+  /* ── Market panel ── */
+  .mkt-row { display: flex; justify-content: space-between; padding: 6px 0; font-size: 0.82rem; }
+  .mkt-row .label { color: var(--text2); }
+  .mkt-row .val { font-weight: 600; }
+  .val.up { color: var(--green); } .val.down { color: var(--red); }
+
+  .hsi-big { font-size: 1.6rem; font-weight: 800; }
+  .hsi-change { font-size: 0.85rem; margin-left: 6px; }
+
+  /* ── Modal ── */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+    z-index: 100; align-items: center; justify-content: center;
+  }
+  .modal-overlay.active { display: flex; }
+  .modal {
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    width: 900px; max-width: 95vw; max-height: 90vh; overflow-y: auto;
+    padding: 28px 32px; position: relative;
+  }
+  .modal-close {
+    position: absolute; top: 16px; right: 20px;
+    background: none; border: none; color: var(--text2); font-size: 1.5rem;
+    cursor: pointer; line-height: 1;
+  }
+  .modal-close:hover { color: var(--text); }
+
+  .modal-header { margin-bottom: 20px; }
+  .modal-name { font-size: 1.3rem; font-weight: 700; }
+  .modal-code { font-size: 0.8rem; color: var(--text2); }
+
+  .section-title {
+    font-size: 0.85rem; font-weight: 700; margin: 20px 0 12px;
+    padding-bottom: 8px; border-bottom: 1px solid var(--border);
+  }
+
+  /* ── Score breakdown ── */
+  .factor-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; font-size: 0.8rem; }
+  .factor-row .fname { width: 80px; flex-shrink: 0; color: var(--text2); }
+  .factor-row .fbar-wrap { flex: 1; height: 8px; background: var(--border); border-radius: 4px; overflow: hidden; }
+  .factor-row .fbar { height: 100%; border-radius: 4px; transition: width 0.5s; }
+  .factor-row .fscore { width: 40px; text-align: right; font-weight: 600; }
+  .factor-row .fweight { width: 55px; text-align: right; color: var(--text3); font-size: 0.72rem; }
+
+  /* ── Allotment table ── */
+  .allo-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; margin-top: 8px; }
+  .allo-table th, .allo-table td { padding: 8px 10px; text-align: right; border-bottom: 1px solid var(--border); }
+  .allo-table th { color: var(--text2); font-weight: 600; font-size: 0.72rem; text-transform: uppercase; }
+  .allo-table td:first-child, .allo-table th:first-child { text-align: left; }
+  .allo-table tr:hover { background: var(--hover); }
+  .allo-rate-high { color: var(--green); font-weight: 600; }
+  .allo-rate-mid { color: var(--amber); font-weight: 600; }
+  .allo-rate-low { color: var(--red); font-weight: 600; }
+  .rec-tag {
+    display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.68rem; font-weight: 600;
+  }
+  .rec-tag.stable { background: #1b3a2a; color: var(--green); }
+  .rec-tag.likely { background: #1b3025; color: #7cb342; }
+  .rec-tag.chance { background: #332b1a; color: var(--amber); }
+  .rec-tag.gamble { background: #3a1b1b; color: var(--red); }
+
+  /* ── Manual form ── */
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .form-group { display: flex; flex-direction: column; gap: 4px; }
+  .form-group.full { grid-column: 1 / -1; }
+  .form-group label { font-size: 0.75rem; color: var(--text2); font-weight: 500; }
+  .form-group input, .form-group textarea, .form-group select {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    padding: 8px 10px; color: var(--text); font: inherit; font-size: 0.82rem;
+    outline: none;
+  }
+  .form-group input:focus, .form-group textarea:focus { border-color: var(--blue); }
+  .form-group textarea { min-height: 70px; resize: vertical; }
+
+  /* ── Empty & Loading ── */
+  .empty { text-align: center; color: var(--text2); padding: 48px 0; font-size: 0.9rem; }
+  .loading { text-align: center; color: var(--text2); padding: 32px 0; }
+  .spinner { display: inline-block; width: 20px; height: 20px; border: 2px solid var(--border); border-top-color: var(--blue); border-radius: 50%; animation: spin 0.7s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── Responsive ── */
+  @media (max-width: 800px) {
+    .main { flex-direction: column; padding: 14px; }
+    .right-col { width: 100%; }
+    .form-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <h1><span>◆</span> 港股打新分析工具</h1>
+  <div class="header-actions">
+    <span class="updated" id="updateTime"></span>
+    <button class="btn" onclick="refreshAll()">刷新数据</button>
+    <button class="btn btn-accent" onclick="showManualForm()">+ 手动录入</button>
+  </div>
+</div>
+
+<!-- Main -->
+<div class="main">
+  <div class="left-col" id="ipoList">
+    <div class="loading"><span class="spinner"></span> 正在加载IPO数据...</div>
+  </div>
+
+  <div class="right-col">
+    <div class="card" id="marketPanel">
+      <div class="card-header">市场环境</div>
+      <div class="loading"><span class="spinner"></span></div>
+    </div>
+  </div>
+</div>
+
+<!-- Detail Modal -->
+<div class="modal-overlay" id="modalOverlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal" id="modalContent"></div>
+</div>
+
+<!-- Manual Entry Modal -->
+<div class="modal-overlay" id="manualOverlay" onclick="if(event.target===this)closeManualForm()">
+  <div class="modal" id="manualForm" style="max-width:700px">
+    <button class="modal-close" onclick="closeManualForm()">✕</button>
+    <div class="card-header" style="margin-bottom:16px">手动录入新股数据</div>
+    <div class="form-grid">
+      <div class="form-group"><label>股票代码 *</label><input id="mf_code" placeholder="如: 09660"></div>
+      <div class="form-group"><label>股票名称 *</label><input id="mf_name" placeholder="如: 地平线机器人"></div>
+      <div class="form-group"><label>招股价下限 (HKD)</label><input id="mf_plow" type="number" step="0.01"></div>
+      <div class="form-group"><label>招股价上限 (HKD)</label><input id="mf_phigh" type="number" step="0.01"></div>
+      <div class="form-group"><label>每手股数</label><input id="mf_lot" type="number"></div>
+      <div class="form-group"><label>总发行股数</label><input id="mf_shares" type="number"></div>
+      <div class="form-group"><label>认购倍数</label><input id="mf_mult" type="number" step="0.1"></div>
+      <div class="form-group"><label>保证金认购额</label><input id="mf_margin" type="number"></div>
+      <div class="form-group"><label>行业</label><input id="mf_sector" placeholder="如: 人工智能、消费品牌"></div>
+      <div class="form-group"><label>保荐人 (逗号分隔)</label><input id="mf_uw" placeholder="如: 中金公司, 高盛"></div>
+      <div class="form-group"><label>基石投资者 (名称:份额, 逗号分隔)</label><input id="mf_cs" placeholder="如: 红杉:15, 淡马锡:8"></div>
+      <div class="form-group"><label>近三年营收 (逗号分隔, 亿)</label><input id="mf_rev" placeholder="如: 52, 78, 105"></div>
+      <div class="form-group"><label>近三年净利润 (逗号分隔, 亿)</label><input id="mf_profit" placeholder="如: -5, 2, 11"></div>
+      <div class="form-group"><label>市盈率低端</label><input id="mf_pe_low" type="number" step="0.1"></div>
+      <div class="form-group"><label>市盈率高端</label><input id="mf_pe_high" type="number" step="0.1"></div>
+      <div class="form-group"><label>认购开始日</label><input id="mf_start" type="date"></div>
+      <div class="form-group"><label>认购截止日</label><input id="mf_end" type="date"></div>
+      <div class="form-group"><label>上市日</label><input id="mf_listing" type="date"></div>
+      <div class="form-group full"><label>招募资金用途</label><textarea id="mf_use" placeholder="如: 约45%用于研发投入，25%用于市场拓展..."></textarea></div>
+    </div>
+    <div style="margin-top:16px;display:flex;gap:10px;justify-content:flex-end">
+      <button class="btn" onclick="closeManualForm()">取消</button>
+      <button class="btn btn-accent" onclick="submitManual()">保存并评分</button>
+    </div>
+    <div id="manualMsg" style="margin-top:10px;font-size:0.8rem"></div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// State
+// ============================================================
+let state = { ipos: [], market: null };
+
+// ============================================================
+// API
+// ============================================================
+async function api(path, opts = {}) {
+  const res = await fetch(path, opts);
+  if (!res.ok) throw new Error(`API ${res.status}`);
+  return res.json();
+}
+
+async function refreshAll() {
+  document.getElementById('ipoList').innerHTML = '<div class="loading"><span class="spinner"></span> 刷新中...</div>';
+  await loadAll();
+}
+
+async function loadAll() {
+  try {
+    const [ipoData, mktData] = await Promise.all([
+      api('/api/ipos'),
+      api('/api/market/sentiment')
+    ]);
+    state.ipos = ipoData.ipos || [];
+    state.market = mktData;
+    document.getElementById('updateTime').textContent = '数据已更新';
+    renderAll();
+  } catch (e) {
+    document.getElementById('ipoList').innerHTML = '<div class="empty">加载失败，请确保服务器正在运行。<br><small>运行: python run.py</small></div>';
+  }
+}
+
+// ============================================================
+// Render
+// ============================================================
+function renderAll() {
+  renderIpoList();
+  renderMarket();
+}
+
+function renderIpoList() {
+  const el = document.getElementById('ipoList');
+  if (state.ipos.length === 0) {
+    el.innerHTML = '<div class="empty">暂无正在认购的IPO<br><small>点击「手动录入」添加新股，或等待自动抓取数据</small></div>';
+    return;
+  }
+
+  el.innerHTML = state.ipos.map(ipo => {
+    const s = ipo.score;
+    const d = ipo.ipo;
+    const score = s.total;
+    const color = score >= 80 ? 'var(--green)' : score >= 65 ? '#7cb342' : score >= 50 ? 'var(--amber)' : score >= 30 ? '#e8714b' : 'var(--red)';
+    const mult = d.subscription_multiple || 0;
+    const multPct = Math.min(mult / 200 * 100, 100);
+    const multColor = mult >= 100 ? 'var(--red)' : mult >= 50 ? '#e8714b' : mult >= 15 ? 'var(--amber)' : 'var(--green)';
+    const recClass = `rec-${s.recommendation === 'strong_buy' ? 'strong' : s.recommendation === 'recommend' ? 'good' : s.recommendation === 'neutral' ? 'neutral' : 'bad'}`;
+
+    const price = d.offer_price_high ? `HK$ ${d.offer_price_low?.toFixed(2)} - ${d.offer_price_high.toFixed(2)}` : '—';
+    const lot = d.lot_size ? `${d.lot_size}股` : '—';
+    const entry = d.lot_size && d.offer_price_high ? `HK$ ${(d.lot_size * d.offer_price_high).toLocaleString()}` : '—';
+    const uw = (d.underwriters || []).slice(0, 2).join(', ') || '未知';
+
+    return `
+      <div class="ipo-card" onclick="showDetail('${d.stock_code}')">
+        <div class="ipo-top">
+          <div>
+            <div class="ipo-code">${d.stock_code}</div>
+            <div class="ipo-name">${d.stock_name_cn}</div>
+          </div>
+          <div class="ipo-score-badge" style="background:${color}22;color:${color};border:1px solid ${color}44">${score}</div>
+        </div>
+        <div class="ipo-meta">
+          <div class="ipo-meta-item">招股价 <strong>${price}</strong></div>
+          <div class="ipo-meta-item">每手 <strong>${lot}</strong></div>
+          <div class="ipo-meta-item">入场费 <strong>${entry}</strong></div>
+          <div class="ipo-meta-item">保荐人 <strong>${uw}</strong></div>
+        </div>
+        <div class="mult-bar-wrap">
+          <span style="color:var(--text2)">超购</span>
+          <div class="mult-bar"><div class="mult-bar-fill" style="width:${multPct}%;background:${multColor}"></div></div>
+          <span class="mult-label" style="color:${multColor}">${mult.toFixed(1)}x</span>
+        </div>
+        <div class="ipo-bottom">
+          <div class="ipo-tags">
+            <span class="tag">${d.industry_sector || '行业未知'}</span>
+            ${d.subscription_multiple >= 50 ? '<span class="tag" style="color:var(--red);border-color:#da363355">热门</span>' : ''}
+            ${(d.cornerstones || []).length > 0 ? '<span class="tag">有基石</span>' : ''}
+          </div>
+          <span class="tag ${recClass}">${s.recommendation_label}</span>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function renderMarket() {
+  const el = document.getElementById('marketPanel');
+  if (!state.market) return;
+  const m = state.market;
+  const hsiUp = m.hsi_change_1m >= 0;
+
+  const ipoReturns = (m.recent_ipo_returns || []).slice(0, 10);
+  const maxRet = Math.max(...ipoReturns.map(Math.abs), 20);
+
+  el.innerHTML = `
+    <div class="card-header">市场环境</div>
+    <div style="margin-bottom:14px">
+      <div style="font-size:0.72rem;color:var(--text2);margin-bottom:2px">恒生指数</div>
+      <div style="display:flex;align-items:baseline">
+        <span class="hsi-big">${(m.hsi_level || 19600).toLocaleString()}</span>
+        <span class="hsi-change ${hsiUp ? 'up' : 'down'}">${hsiUp ? '+' : ''}${m.hsi_change_1m?.toFixed(1)}%</span>
+      </div>
+    </div>
+    <div class="mkt-row"><span class="label">近期新股首日平均回报</span><span class="val ${m.avg_first_day_return >= 0 ? 'up' : 'down'}">${m.avg_first_day_return >= 0 ? '+' : ''}${m.avg_first_day_return?.toFixed(1)}%</span></div>
+    <div class="mkt-row"><span class="label">破发比例</span><span class="val">${m.break_even_pct?.toFixed(0)}%</span></div>
+    <div style="margin-top:12px;font-size:0.72rem;color:var(--text2);margin-bottom:6px">近期新股首日涨跌幅</div>
+    <div style="display:flex;gap:3px;align-items:flex-end;height:40px">
+      ${ipoReturns.map(r => {
+        const h = Math.abs(r) / maxRet * 38 + 2;
+        const c = r >= 0 ? 'var(--green)' : 'var(--red)';
+        return `<div style="flex:1;background:${c};height:${h}px;border-radius:2px" title="${r >= 0 ? '+' : ''}${r.toFixed(1)}%"></div>`;
+      }).join('')}
+    </div>
+    <div style="font-size:0.7rem;color:var(--text3);margin-top:14px">数据仅供参考 · 更新于 ${m.updated || '—'}</div>
+  `;
+}
+
+// ============================================================
+// Detail Modal
+// ============================================================
+async function showDetail(code) {
+  document.getElementById('modalOverlay').classList.add('active');
+  document.getElementById('modalContent').innerHTML = '<div class="loading"><span class="spinner"></span> 加载详情...</div>';
+
+  try {
+    const data = await api(`/api/ipos/${code}`);
+    renderDetail(data);
+  } catch (e) {
+    document.getElementById('modalContent').innerHTML = '<div class="empty">加载详情失败</div>';
+  }
+}
+
+function renderDetail(data) {
+  const d = data.ipo, s = data.score, a = data.allotment;
+  const sc = s.total;
+  const color = sc >= 80 ? 'var(--green)' : sc >= 65 ? '#7cb342' : sc >= 50 ? 'var(--amber)' : sc >= 30 ? '#e8714b' : 'var(--red)';
+
+  document.getElementById('modalContent').innerHTML = `
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <div class="modal-header">
+      <div class="modal-code">${d.stock_code} · ${d.industry_sector || '行业未知'}</div>
+      <div class="modal-name">${d.stock_name_cn}</div>
+      ${d.stock_name_en ? `<div style="font-size:0.8rem;color:var(--text2)">${d.stock_name_en}</div>` : ''}
+    </div>
+
+    <!-- Score gauge -->
+    <div style="display:flex;align-items:center;gap:20px;padding:16px 0">
+      <div style="width:90px;height:90px;border-radius:50%;border:6px solid ${color};display:flex;align-items:center;justify-content:center;flex-shrink:0">
+        <div style="text-align:center">
+          <div style="font-size:1.6rem;font-weight:800;color:${color}">${sc}</div>
+          <div style="font-size:0.6rem;color:var(--text2)">/100</div>
+        </div>
+      </div>
+      <div>
+        <div style="font-size:1.1rem;font-weight:700;color:${color};margin-bottom:4px">${s.recommendation_label}</div>
+        <div style="font-size:0.78rem;color:var(--text2)">综合评分基于 ${s.factors.length} 项因子加权计算</div>
+        ${s.warnings.map(w => `<div style="font-size:0.72rem;color:var(--amber);margin-top:2px">⚠ ${w}</div>`).join('')}
+      </div>
+    </div>
+
+    <!-- Factor breakdown -->
+    <div class="section-title">评分详情</div>
+    ${s.factors.map(f => `
+      <div class="factor-row">
+        <span class="fname">${f.name}</span>
+        <div class="fbar-wrap"><div class="fbar" style="width:${f.raw}%;background:${f.raw >= 70 ? 'var(--green)' : f.raw >= 45 ? 'var(--amber)' : 'var(--red)'}"></div></div>
+        <span class="fscore" style="color:${f.raw >= 70 ? 'var(--green)' : f.raw >= 45 ? 'var(--amber)' : 'var(--red)'}">${f.raw.toFixed(0)}</span>
+        <span class="fweight">权${f.weight}%</span>
+      </div>
+      <div style="font-size:0.7rem;color:var(--text3);margin:-2px 0 6px 90px">${f.explanation}</div>
+    `).join('')}
+
+    <!-- Allotment prediction -->
+    <div class="section-title">中签率预测 <span style="font-weight:400;font-size:0.75rem;color:var(--text2)">当前超购: ${a.subscription_multiple?.toFixed(1)}x</span></div>
+    ${a.notes ? `<div style="font-size:0.72rem;color:var(--text3);margin-bottom:8px">${a.notes.join(' · ')}</div>` : ''}
+    <table class="allo-table">
+      <thead><tr><th>档位</th><th>组别</th><th>金额 (HKD)</th><th>预测中签率</th><th>范围</th><th>预测中签</th><th>建议</th></tr></thead>
+      <tbody>
+        ${(a.tiers || []).map(t => {
+          let rateClass = t.win_rate_pct >= 30 ? 'allo-rate-high' : t.win_rate_pct >= 5 ? 'allo-rate-mid' : 'allo-rate-low';
+          let recClass = t.recommendation === '稳中' ? 'stable' : t.recommendation === '大概率中' ? 'likely' : t.recommendation === '有机会' ? 'chance' : 'gamble';
+          return `
+            <tr>
+              <td style="font-weight:600">${t.tier_id}</td>
+              <td style="color:var(--text2)">${t.group}</td>
+              <td>${t.cost_hkd?.toLocaleString()}</td>
+              <td class="${rateClass}">${t.win_rate_pct?.toFixed(2)}%</td>
+              <td style="font-size:0.72rem;color:var(--text3)">${t.win_rate_min?.toFixed(2)}% ~ ${t.win_rate_max?.toFixed(2)}%</td>
+              <td>${t.predicted_lots?.toFixed(2)}手</td>
+              <td><span class="rec-tag ${recClass}">${t.recommendation}</span></td>
+            </tr>`;
+        }).join('')}
+      </tbody>
+    </table>
+
+    <!-- Basic info -->
+    <div class="section-title">基本信息</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 20px;font-size:0.8rem">
+      <div><span style="color:var(--text2)">招股价:</span> ${d.offer_price_low ? `HK$ ${d.offer_price_low.toFixed(2)} - ${d.offer_price_high?.toFixed(2)}` : '—'}</div>
+      <div><span style="color:var(--text2)">每手股数:</span> ${d.lot_size || '—'}股</div>
+      <div><span style="color:var(--text2)">入场费:</span> ${d.lot_size && d.offer_price_high ? `HK$ ${(d.lot_size * d.offer_price_high).toLocaleString()}` : '—'}</div>
+      <div><span style="color:var(--text2)">发行股数:</span> ${d.total_shares_offered ? (d.total_shares_offered / 1e6).toFixed(0) + 'M' : '—'}</div>
+      <div><span style="color:var(--text2)">市值范围:</span> ${d.market_cap_low ? `HK$ ${(d.market_cap_low / 1e9).toFixed(1)}B - ${(d.market_cap_high / 1e9).toFixed(1)}B` : '—'}</div>
+      <div><span style="color:var(--text2)">保荐人:</span> ${(d.underwriters || []).join(', ') || '—'}</div>
+      <div><span style="color:var(--text2)">基石投资者:</span> ${(d.cornerstones || []).map(c => c.name).join(', ') || '无'}</div>
+      <div><span style="color:var(--text2)">上市日:</span> ${d.listing_date || '—'}</div>
+      <div style="grid-column:1/-1"><span style="color:var(--text2)">募资用途:</span> <span style="font-size:0.78rem">${d.use_of_proceeds || '—'}</span></div>
+    </div>
+
+    <!-- Disclaimer -->
+    <div style="margin-top:20px;padding-top:12px;border-top:1px solid var(--border);font-size:0.7rem;color:var(--text3)">
+      以上评分及预测仅供参考，不构成任何投资建议。股市有风险，投资需谨慎。数据来源可能存在延迟或误差，请以实际招股书为准。
+    </div>
+  `;
+}
+
+function closeModal() {
+  document.getElementById('modalOverlay').classList.remove('active');
+}
+
+// ============================================================
+// Manual Entry
+// ============================================================
+function showManualForm() {
+  document.getElementById('manualOverlay').classList.add('active');
+  document.getElementById('manualMsg').innerHTML = '';
+}
+
+function closeManualForm() {
+  document.getElementById('manualOverlay').classList.remove('active');
+}
+
+async function submitManual() {
+  const get = id => document.getElementById(id).value;
+  const data = {
+    stock_code: get('mf_code'),
+    stock_name_cn: get('mf_name'),
+    offer_price_low: get('mf_plow'),
+    offer_price_high: get('mf_phigh'),
+    lot_size: get('mf_lot'),
+    total_shares_offered: get('mf_shares'),
+    subscription_multiple: get('mf_mult'),
+    margin_subscription_hkd: get('mf_margin'),
+    industry_sector: get('mf_sector'),
+    underwriters: get('mf_uw'),
+    cornerstones: get('mf_cs'),
+    revenue_history: get('mf_rev'),
+    net_profit_history: get('mf_profit'),
+    pe_ratio_low: get('mf_pe_low'),
+    pe_ratio_high: get('mf_pe_high'),
+    subscription_start: get('mf_start'),
+    subscription_end: get('mf_end'),
+    listing_date: get('mf_listing'),
+    use_of_proceeds: get('mf_use'),
+  };
+
+  if (!data.stock_code || !data.stock_name_cn) {
+    document.getElementById('manualMsg').innerHTML = '<span style="color:var(--red)">请填写股票代码和名称</span>';
+    return;
+  }
+
+  document.getElementById('manualMsg').innerHTML = '<span class="spinner"></span> 正在保存...';
+  try {
+    const res = await api('/api/ipos/manual', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    });
+    document.getElementById('manualMsg').innerHTML = `<span style="color:var(--green)">已保存！综合评分: ${res.score.total}/100 — ${res.score.recommendation_label}</span>`;
+    setTimeout(() => {
+      closeManualForm();
+      refreshAll();
+    }, 1200);
+  } catch (e) {
+    document.getElementById('manualMsg').innerHTML = `<span style="color:var(--red)">保存失败: ${e.message}</span>`;
+  }
+}
+
+// ============================================================
+// Init
+// ============================================================
+loadAll();
+</script>
+</body>
+</html>

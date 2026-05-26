@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>行情提醒 - Crypto Monitor</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: #0f172a; color: #e2e8f0; min-height: 100vh; }
+  .container { max-width: 900px; margin: 0 auto; padding: 24px 16px; }
+  h1 { font-size: 1.5rem; margin-bottom: 8px; }
+  .status-bar { display: flex; gap: 16px; flex-wrap: wrap; font-size: .8rem; color: #94a3b8; margin-bottom: 24px; padding: 10px 14px; background: #1e293b; border-radius: 8px; }
+  .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 4px; }
+  .status-dot.on { background: #22c55e; }
+  .status-dot.off { background: #ef4444; }
+
+  .card { background: #1e293b; border-radius: 10px; padding: 20px; margin-bottom: 20px; }
+  .card h2 { font-size: 1.1rem; margin-bottom: 16px; color: #f1f5f9; }
+
+  .form-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+  .form-group { display: flex; flex-direction: column; gap: 4px; }
+  .form-group label { font-size: .8rem; color: #94a3b8; }
+  .form-group input { padding: 8px 12px; border: 1px solid #334155; border-radius: 6px; background: #0f172a; color: #e2e8f0; font-size: .9rem; width: 160px; }
+  .form-group input:focus { outline: none; border-color: #3b82f6; }
+
+  .symbol-input-wrapper { position: relative; }
+  .symbol-suggestions { position: absolute; top: 100%; left: 0; right: 0; background: #1e293b; border: 1px solid #334155; border-radius: 0 0 6px 6px; max-height: 200px; overflow-y: auto; z-index: 10; display: none; }
+  .symbol-suggestions.show { display: block; }
+  .symbol-suggestions div { padding: 8px 12px; cursor: pointer; font-size: .85rem; }
+  .symbol-suggestions div:hover { background: #334155; }
+
+  button { padding: 8px 18px; border: none; border-radius: 6px; cursor: pointer; font-size: .9rem; font-weight: 500; transition: background .15s; }
+  .btn-primary { background: #3b82f6; color: #fff; }
+  .btn-primary:hover { background: #2563eb; }
+  .btn-danger { background: #ef4444; color: #fff; }
+  .btn-danger:hover { background: #dc2626; }
+  .btn-sm { padding: 4px 10px; font-size: .8rem; }
+  .btn-outline { background: transparent; border: 1px solid #475569; color: #cbd5e1; }
+  .btn-outline:hover { background: #334155; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #334155; font-size: .9rem; }
+  th { color: #94a3b8; font-weight: 500; font-size: .8rem; text-transform: uppercase; }
+  tr:hover { background: #273349; }
+  .price-up { color: #22c55e; }
+  .price-down { color: #ef4444; }
+  .actions { display: flex; gap: 6px; }
+
+  .toast { position: fixed; top: 20px; right: 20px; padding: 12px 20px; border-radius: 8px; font-size: .9rem; z-index: 100; animation: slideIn .3s ease; }
+  .toast.error { background: #7f1d1d; color: #fca5a5; }
+  .toast.success { background: #14532d; color: #86efac; }
+  @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>行情提醒</h1>
+  <div class="status-bar">
+    <span><span class="status-dot on" id="status-dot"></span> 监控状态: <strong id="status-text">-</strong></span>
+    <span>监控数量: <strong id="status-count">-</strong></span>
+    <span>告警方式: <strong id="status-provider">-</strong></span>
+    <span>电话: <strong id="status-phone">-</strong></span>
+  </div>
+
+  <div class="card">
+    <h2>添加监控</h2>
+    <div class="form-row">
+      <div class="form-group">
+        <label>交易对</label>
+        <div class="symbol-input-wrapper">
+          <input type="text" id="symbol-input" placeholder="例如 BTCUSDT" autocomplete="off" style="text-transform:uppercase">
+          <div class="symbol-suggestions" id="symbol-suggestions"></div>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>高于价格 (USDT)</label>
+        <input type="number" id="above-input" placeholder="价格高于此值告警" step="any">
+      </div>
+      <div class="form-group">
+        <label>低于价格 (USDT)</label>
+        <input type="number" id="below-input" placeholder="价格低于此值告警" step="any">
+      </div>
+      <button class="btn-primary" onclick="addEntry()" style="align-self:flex-end">添加</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>监控列表</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>交易对</th>
+          <th>当前价格</th>
+          <th>高于阈值</th>
+          <th>低于阈值</th>
+          <th>状态</th>
+          <th>上次告警</th>
+          <th>操作</th>
+        </tr>
+      </thead>
+      <tbody id="table-body">
+        <tr><td colspan="7" style="text-align:center;color:#64748b">加载中...</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  let allSymbols = [];
+
+  async function loadSymbols() {
+    try {
+      const resp = await fetch('/api/symbols/search?q=BTC');
+      allSymbols = await resp.json();
+    } catch (e) { allSymbols = []; }
+  }
+
+  function toast(msg, type) {
+    const el = document.createElement('div');
+    el.className = 'toast ' + (type || 'success');
+    el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 3000);
+  }
+
+  function formatPrice(p) {
+    if (p === null || p === undefined) return '-';
+    const n = Number(p);
+    if (n >= 1) return n.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    return n.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 8});
+  }
+
+  function formatTime(t) {
+    if (!t) return '-';
+    const d = new Date(t);
+    return d.toLocaleString('zh-CN', {month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit'});
+  }
+
+  async function refreshTable() {
+    try {
+      const resp = await fetch('/api/watchlist');
+      const entries = await resp.json();
+      const tbody = document.getElementById('table-body');
+      if (entries.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:#64748b">暂无监控项，请添加</td></tr>';
+      } else {
+        tbody.innerHTML = entries.map(e => `
+          <tr>
+            <td><strong>${e.symbol}</strong></td>
+            <td>${formatPrice(e.last_price)}</td>
+            <td>${e.threshold_above !== null ? '$' + formatPrice(e.threshold_above) : '-'}</td>
+            <td>${e.threshold_below !== null ? '$' + formatPrice(e.threshold_below) : '-'}</td>
+            <td><span style="color:${e.enabled ? '#22c55e' : '#ef4444'}">${e.enabled ? '启用' : '停用'}</span></td>
+            <td>${formatTime(e.last_alerted_at)}</td>
+            <td class="actions">
+              <button class="btn-sm btn-outline" onclick="toggleEntry('${e.symbol}', ${!e.enabled})">${e.enabled ? '停用' : '启用'}</button>
+              <button class="btn-sm btn-danger" onclick="removeEntry('${e.symbol}')">删除</button>
+            </td>
+          </tr>
+        `).join('');
+      }
+    } catch (e) {
+      console.error('refreshTable error:', e);
+    }
+  }
+
+  async function refreshStatus() {
+    try {
+      const resp = await fetch('/api/status');
+      const s = await resp.json();
+      document.getElementById('status-dot').className = 'status-dot ' + (s.running ? 'on' : 'off');
+      document.getElementById('status-text').textContent = s.running ? '运行中' : '已停止';
+      document.getElementById('status-count').textContent = `${s.active_symbols} / ${s.total_symbols}`;
+      document.getElementById('status-provider').textContent = s.provider;
+      document.getElementById('status-phone').textContent = s.phone;
+    } catch (e) { console.error('refreshStatus error:', e); }
+  }
+
+  async function addEntry() {
+    const symbol = document.getElementById('symbol-input').value.trim().toUpperCase();
+    const aboveStr = document.getElementById('above-input').value.trim();
+    const belowStr = document.getElementById('below-input').value.trim();
+
+    if (!symbol) return toast('请输入交易对', 'error');
+    if (!aboveStr && !belowStr) return toast('至少需要设置一个价格阈值', 'error');
+
+    const body = { symbol };
+    if (aboveStr) body.threshold_above = parseFloat(aboveStr);
+    if (belowStr) body.threshold_below = parseFloat(belowStr);
+
+    try {
+      const resp = await fetch('/api/watchlist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const data = await resp.json();
+      if (!resp.ok) return toast(data.error, 'error');
+      toast(`已添加 ${symbol}`, 'success');
+      document.getElementById('symbol-input').value = '';
+      document.getElementById('above-input').value = '';
+      document.getElementById('below-input').value = '';
+      refreshTable();
+      refreshStatus();
+    } catch (e) { toast('网络错误', 'error'); }
+  }
+
+  async function removeEntry(symbol) {
+    if (!confirm(`确认删除 ${symbol}？`)) return;
+    try {
+      const resp = await fetch('/api/watchlist/' + symbol, { method: 'DELETE' });
+      if (!resp.ok) { const d = await resp.json(); return toast(d.error, 'error'); }
+      toast(`已移除 ${symbol}`, 'success');
+      refreshTable();
+      refreshStatus();
+    } catch (e) { toast('网络错误', 'error'); }
+  }
+
+  async function toggleEntry(symbol, enabled) {
+    try {
+      const resp = await fetch('/api/watchlist/' + symbol, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled })
+      });
+      if (!resp.ok) { const d = await resp.json(); return toast(d.error, 'error'); }
+      toast(`${symbol} 已${enabled ? '启用' : '停用'}`, 'success');
+      refreshTable();
+      refreshStatus();
+    } catch (e) { toast('网络错误', 'error'); }
+  }
+
+  // ------ symbol autocomplete ------
+  const symbolInput = document.getElementById('symbol-input');
+  const suggestionsEl = document.getElementById('symbol-suggestions');
+
+  symbolInput.addEventListener('input', function() {
+    const q = this.value.trim().toUpperCase();
+    if (q.length < 1) { suggestionsEl.classList.remove('show'); return; }
+    const matches = allSymbols.filter(s => s.includes(q)).slice(0, 8);
+    if (matches.length === 0) {
+      // fetch from API
+      fetch('/api/symbols/search?q=' + encodeURIComponent(q))
+        .then(r => r.json())
+        .then(data => {
+          allSymbols = data;
+          showSuggestions(data.slice(0, 8));
+        });
+    } else {
+      showSuggestions(matches);
+    }
+  });
+
+  function showSuggestions(items) {
+    if (items.length === 0) { suggestionsEl.classList.remove('show'); return; }
+    suggestionsEl.innerHTML = items.map(s => `<div onclick="selectSymbol('${s}')">${s}</div>`).join('');
+    suggestionsEl.classList.add('show');
+  }
+
+  function selectSymbol(s) {
+    symbolInput.value = s;
+    suggestionsEl.classList.remove('show');
+  }
+
+  document.addEventListener('click', function(e) {
+    if (!e.target.closest('.symbol-input-wrapper')) suggestionsEl.classList.remove('show');
+  });
+
+  // ------ init ------
+  loadSymbols();
+  setInterval(refreshTable, 5000);
+  setInterval(refreshStatus, 5000);
+  refreshTable();
+  refreshStatus();
+</script>
+</body>
+</html>

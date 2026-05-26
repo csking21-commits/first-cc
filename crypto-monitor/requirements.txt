@@ -1,0 +1,5 @@
+flask>=3.0
+requests>=2.32
+websocket-client>=1.8
+python-dotenv>=1.0
+twilio>=9.0

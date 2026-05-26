@@ -1,0 +1,13 @@
+__pycache__/
+*.pyc
+*.pyo
+.env
+.gradle/
+build/
+*.db-shm
+*.db-wal
+node_modules/
+.claude/
+*.log
+.DS_Store
+Thumbs.db

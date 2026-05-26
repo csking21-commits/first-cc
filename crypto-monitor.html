@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>行情提醒 - Crypto Monitor</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --border: #334155;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --primary: #3b82f6;
+    --danger: #ef4444;
+    --green: #22c55e;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+  .container { max-width: 960px; margin: 0 auto; padding: 20px 16px; }
+  h1 { font-size: 1.4rem; margin-bottom: 4px; }
+  .subtitle { font-size: .8rem; color: var(--muted); margin-bottom: 20px; }
+
+  /* status bar */
+  .status-bar {
+    display: flex; gap: 16px; flex-wrap: wrap; font-size: .8rem; color: var(--muted);
+    margin-bottom: 20px; padding: 10px 16px; background: var(--card); border-radius: 8px; align-items: center;
+  }
+  .status-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; }
+  .status-dot.on { background: var(--green); animation: pulse 1.5s infinite; }
+  .status-dot.off { background: var(--danger); }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .4; } }
+
+  /* cards */
+  .card { background: var(--card); border-radius: 10px; padding: 20px; margin-bottom: 16px; }
+  .card h2 { font-size: 1rem; margin-bottom: 14px; color: #f1f5f9; }
+  .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .card-header h2 { margin-bottom: 0; }
+
+  /* forms */
+  .form-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: flex-end; }
+  .form-group { display: flex; flex-direction: column; gap: 4px; }
+  .form-group label { font-size: .75rem; color: var(--muted); text-transform: uppercase; letter-spacing: .5px; }
+  .form-group input, .form-group select {
+    padding: 8px 12px; border: 1px solid var(--border); border-radius: 6px;
+    background: var(--bg); color: var(--text); font-size: .9rem; outline: none;
+  }
+  .form-group input:focus, .form-group select:focus { border-color: var(--primary); }
+  .form-group input { width: 150px; }
+  #symbol-input { width: 140px; text-transform: uppercase; }
+
+  /* symbol autocomplete */
+  .symbol-wrapper { position: relative; }
+  .symbol-suggestions {
+    position: absolute; top: 100%; left: 0; right: 0; background: var(--card);
+    border: 1px solid var(--border); border-radius: 0 0 6px 6px;
+    max-height: 180px; overflow-y: auto; z-index: 20; display: none;
+  }
+  .symbol-suggestions.show { display: block; }
+  .symbol-suggestions div { padding: 7px 12px; cursor: pointer; font-size: .82rem; }
+  .symbol-suggestions div:hover { background: var(--border); }
+
+  /* buttons */
+  button {
+    padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer;
+    font-size: .85rem; font-weight: 500; transition: background .15s, opacity .15s;
+  }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-primary:hover { background: #2563eb; }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .btn-danger:hover { background: #dc2626; }
+  .btn-sm { padding: 4px 10px; font-size: .78rem; }
+  .btn-outline { background: transparent; border: 1px solid #475569; color: #cbd5e1; }
+  .btn-outline:hover { background: var(--border); }
+  .btn-icon { padding: 6px 8px; font-size: .85rem; line-height: 1; }
+
+  /* table */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; min-width: 700px; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); font-size: .85rem; }
+  th { color: var(--muted); font-weight: 500; font-size: .75rem; text-transform: uppercase; white-space: nowrap; }
+  tr:hover { background: #273349; }
+  .actions { display: flex; gap: 4px; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: .72rem; }
+  .tag-on { background: #14532d; color: var(--green); }
+  .tag-off { background: #7f1d1d; color: #fca5a5; }
+
+  /* modal */
+  .modal-overlay {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,.6); z-index: 50; display: flex;
+    align-items: center; justify-content: center;
+  }
+  .modal {
+    background: var(--card); border-radius: 12px; padding: 24px;
+    width: 90%; max-width: 480px; max-height: 80vh; overflow-y: auto;
+  }
+  .modal h3 { margin-bottom: 16px; font-size: 1.1rem; }
+  .modal .form-group { margin-bottom: 12px; }
+  .modal .form-group input { width: 100%; }
+  .modal-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+
+  /* toast */
+  .toast-container { position: fixed; top: 16px; right: 16px; z-index: 100; display: flex; flex-direction: column; gap: 8px; }
+  .toast { padding: 10px 18px; border-radius: 8px; font-size: .85rem; animation: slideIn .3s ease; max-width: 380px; }
+  .toast.error { background: #7f1d1d; color: #fca5a5; }
+  .toast.success { background: #14532d; color: #86efac; }
+  .toast.warn { background: #713f12; color: #fde68a; }
+  @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+
+  /* alert flash */
+  .alert-flash {
+    position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none; z-index: 90; opacity: 0; transition: opacity .3s;
+    background: radial-gradient(circle, rgba(239,68,68,.15) 0%, transparent 70%);
+  }
+  .alert-flash.active { opacity: 1; }
+
+  .hidden { display: none !important; }
+  .text-muted { color: var(--muted); font-size: .82rem; }
+</style>
+</head>
+<body>
+
+<div class="toast-container" id="toast-container"></div>
+<div class="alert-flash" id="alert-flash"></div>
+
+<div class="container">
+  <h1>&#x1f4c8; 行情提醒</h1>
+  <p class="subtitle">监控加密货币价格，突破阈值时弹窗 / 声音 / 电话告警</p>
+
+  <!-- STATUS -->
+  <div class="status-bar">
+    <span><span class="status-dot on" id="status-dot"></span> <strong id="status-text">运行中</strong></span>
+    <span>|</span>
+    <span>监控: <strong id="status-count">0</strong></span>
+    <span>|</span>
+    <span>告警: <strong id="status-alert-mode">浏览器通知</strong></span>
+    <span>|</span>
+    <span>电话: <strong id="status-phone">未设置</strong></span>
+    <span style="margin-left:auto">
+      <button class="btn-sm btn-outline" onclick="openSettings()" title="设置">&#x2699; 设置</button>
+      <button class="btn-sm btn-outline" onclick="requestNotificationPermission()" title="启用通知">&#x1f514; 通知</button>
+    </span>
+  </div>
+
+  <!-- ADD -->
+  <div class="card">
+    <h2>+ 添加监控</h2>
+    <div class="form-row">
+      <div class="form-group">
+        <label>交易对</label>
+        <div class="symbol-wrapper">
+          <input type="text" id="symbol-input" placeholder="BTCUSDT" autocomplete="off">
+          <div class="symbol-suggestions" id="symbol-suggestions"></div>
+        </div>
+      </div>
+      <div class="form-group">
+        <label>高于此价告警</label>
+        <input type="number" id="above-input" placeholder="可留空" step="any">
+      </div>
+      <div class="form-group">
+        <label>低于此价告警</label>
+        <input type="number" id="below-input" placeholder="可留空" step="any">
+      </div>
+      <button class="btn-primary" onclick="addEntry()" style="align-self:flex-end">添加</button>
+    </div>
+  </div>
+
+  <!-- WATCHLIST -->
+  <div class="card">
+    <div class="card-header">
+      <h2>监控列表</h2>
+      <div>
+        <button class="btn-sm btn-outline" onclick="refreshPrices()">&#x21bb; 刷新</button>
+        <button class="btn-sm btn-danger" onclick="clearAll()" style="margin-left:4px">清空全部</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>交易对</th>
+            <th>当前价格</th>
+            <th>高于阈值</th>
+            <th>低于阈值</th>
+            <th>状态</th>
+            <th>上次告警</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="table-body">
+          <tr><td colspan="7" style="text-align:center;color:var(--muted)">暂无监控项，请添加</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- LOG -->
+  <div class="card">
+    <div class="card-header">
+      <h2>告警日志</h2>
+      <button class="btn-sm btn-outline" onclick="clearLogs()">清空日志</button>
+    </div>
+    <div id="log-list" style="max-height:200px;overflow-y:auto;font-size:.82rem;color:var(--muted);line-height:1.8">
+      暂无告警记录
+    </div>
+  </div>
+</div>
+
+<!-- SETTINGS MODAL -->
+<div class="modal-overlay hidden" id="settings-modal">
+  <div class="modal">
+    <h3>&#x2699; 设置</h3>
+    <div class="form-group">
+      <label>Binance REST API 地址</label>
+      <input type="text" id="setting-api-url" placeholder="https://api.binance.com">
+      <span class="text-muted">国内不可用时换为 https://api.binanceapi.com</span>
+    </div>
+    <div class="form-group">
+      <label>轮询间隔（秒）</label>
+      <input type="number" id="setting-poll-interval" value="4" min="2" max="60">
+    </div>
+    <div class="form-group">
+      <label>告警冷却期（秒）</label>
+      <input type="number" id="setting-cooldown" value="300" min="30" max="3600">
+    </div>
+    <hr style="border-color:var(--border);margin:14px 0">
+    <h4 style="margin-bottom:8px;font-size:.9rem">&#x1f4de; 电话告警（可选）</h4>
+    <div class="form-group">
+      <label>告警方式（可多选）</label>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px">
+        <label style="display:flex;align-items:center;gap:4px;font-size:.82rem;cursor:pointer">
+          <input type="checkbox" value="browser" id="setting-provider-browser" checked> 浏览器通知
+        </label>
+        <label style="display:flex;align-items:center;gap:4px;font-size:.82rem;cursor:pointer">
+          <input type="checkbox" value="wechat" id="setting-provider-wechat" onchange="toggleProviderFields()"> 企业微信
+        </label>
+        <label style="display:flex;align-items:center;gap:4px;font-size:.82rem;cursor:pointer">
+          <input type="checkbox" value="dingtalk" id="setting-provider-dingtalk" onchange="toggleProviderFields()"> 钉钉
+        </label>
+        <label style="display:flex;align-items:center;gap:4px;font-size:.82rem;cursor:pointer">
+          <input type="checkbox" value="twilio" id="setting-provider-twilio" onchange="toggleProviderFields()"> Twilio
+        </label>
+        <label style="display:flex;align-items:center;gap:4px;font-size:.82rem;cursor:pointer">
+          <input type="checkbox" value="webhook" id="setting-provider-webhook" onchange="toggleProviderFields()"> Webhook
+        </label>
+      </div>
+    </div>
+    <div id="wechat-settings" class="hidden">
+      <div class="form-group">
+        <label>企业微信机器人 Webhook URL</label>
+        <input type="text" id="setting-wechat-url" placeholder="https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=xxx">
+        <span class="text-muted">在企业微信群中添加机器人，复制 Webhook 地址</span>
+      </div>
+    </div>
+    <div id="dingtalk-settings" class="hidden">
+      <div class="form-group">
+        <label>钉钉机器人 Webhook URL</label>
+        <input type="text" id="setting-dingtalk-url" placeholder="https://oapi.dingtalk.com/robot/send?access_token=xxx">
+        <span class="text-muted">在钉钉群中添加自定义机器人，复制 Webhook 地址</span>
+      </div>
+    </div>
+    <div id="twilio-settings" class="hidden">
+      <p style="font-size:.78rem;color:#fca5a5;margin-bottom:8px">&#x26a0; 浏览器直接调用 Twilio API 可能因 CORS 被拦截。建议使用 Webhook 模式 + Python 后端。</p>
+      <div class="form-group">
+        <label>Twilio Account SID</label>
+        <input type="text" id="setting-twilio-sid" placeholder="ACxxx">
+      </div>
+      <div class="form-group">
+        <label>Twilio Auth Token</label>
+        <input type="password" id="setting-twilio-token" placeholder="xxxxxxxx">
+      </div>
+      <div class="form-group">
+        <label>主叫号码</label>
+        <input type="text" id="setting-twilio-from" placeholder="+1xxxxxxxxxx">
+      </div>
+    </div>
+    <div id="webhook-settings" class="hidden">
+      <div class="form-group">
+        <label>Webhook URL</label>
+        <input type="text" id="setting-webhook-url" placeholder="http://127.0.0.1:5001/api/alert">
+        <span class="text-muted">告警时 POST JSON: {symbol, price, direction, phone}。可搭配 crypto-monitor Python 后端使用。</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label>接收电话</label>
+      <input type="text" id="setting-phone" placeholder="+8613800138000">
+    </div>
+    <div class="modal-actions">
+      <button class="btn-outline" onclick="closeSettings()">取消</button>
+      <button class="btn-primary" onclick="saveSettings()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===================================================================
+// STATE
+// ===================================================================
+const STATE_KEY = 'crypto_monitor_state';
+const LOG_KEY = 'crypto_monitor_logs';
+
+let state = {
+  apiUrl: 'https://api.binance.com',
+  pollInterval: 4,
+  cooldown: 300,
+  alertProviders: ['browser'],  // array: 'browser', 'wechat', 'dingtalk', 'twilio', 'webhook'
+  wechatUrl: '',
+  dingtalkUrl: '',
+  twilioSid: '',
+  twilioToken: '',
+  twilioFrom: '',
+  webhookUrl: '',
+  phone: '',
+  entries: [],
+};
+
+let alertLogs = [];
+let allSymbols = [];
+let monitoringTimer = null;
+let notificationGranted = false;
+
+// ===================================================================
+// PERSISTENCE
+// ===================================================================
+function loadState() {
+  try {
+    const raw = localStorage.getItem(STATE_KEY);
+    if (raw) state = { ...state, ...JSON.parse(raw) };
+  } catch (e) { /* use defaults */ }
+}
+function saveState() {
+  localStorage.setItem(STATE_KEY, JSON.stringify(state));
+}
+function loadLogs() {
+  try {
+    const raw = localStorage.getItem(LOG_KEY);
+    if (raw) alertLogs = JSON.parse(raw);
+  } catch (e) { alertLogs = []; }
+}
+function saveLogs() {
+  try {
+    alertLogs = alertLogs.slice(-200); // keep last 200
+    localStorage.setItem(LOG_KEY, JSON.stringify(alertLogs));
+  } catch (e) { /* quota exceeded, ignore */ }
+}
+
+// ===================================================================
+// AUDIO ALERT
+// ===================================================================
+let audioCtx = null;
+function playAlertSound() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const now = audioCtx.currentTime;
+    for (let i = 0; i < 3; i++) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(800 + i * 200, now + i * 0.15);
+      gain.gain.setValueAtTime(0.15, now + i * 0.15);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.15 + 0.2);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(now + i * 0.15); osc.stop(now + i * 0.15 + 0.2);
+    }
+  } catch (e) { /* audio not available */ }
+}
+
+// ===================================================================
+// BROWSER NOTIFICATION
+// ===================================================================
+function requestNotificationPermission() {
+  if (!('Notification' in window)) {
+    toast('此浏览器不支持桌面通知', 'warn');
+    return;
+  }
+  Notification.requestPermission().then(p => {
+    notificationGranted = p === 'granted';
+    toast(notificationGranted ? '桌面通知已启用' : '通知权限被拒绝', notificationGranted ? 'success' : 'error');
+  });
+}
+function sendBrowserNotification(title, body) {
+  if (notificationGranted && document.hidden) {
+    try { new Notification(title, { body, icon: 'data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text y=".9em" font-size="90">📈</text></svg>' }); } catch (e) { /* */ }
+  }
+}
+
+// ===================================================================
+// PHONE CALL ALERT
+// ===================================================================
+function sendExternalAlerts(symbol, price, direction) {
+  const directionCN = direction === 'above' ? '高于' : '低于';
+  const now = new Date().toISOString();
+
+  for (const provider of state.alertProviders) {
+    if (provider === 'browser') continue; // handled separately
+
+    if (provider === 'wechat' && state.wechatUrl) {
+      sendWechatAlert(state.wechatUrl, symbol, price, directionCN);
+    }
+    if (provider === 'dingtalk' && state.dingtalkUrl) {
+      sendDingTalkAlert(state.dingtalkUrl, symbol, price, directionCN);
+    }
+    if (provider === 'twilio' && state.twilioSid && state.twilioToken) {
+      sendTwilioAlert(symbol, price, directionCN);
+    }
+    if (provider === 'webhook' && state.webhookUrl) {
+      sendWebhookAlert(state.webhookUrl, symbol, price, directionCN, now);
+    }
+  }
+}
+
+async function sendWechatAlert(url, symbol, price, directionCN) {
+  const content = `## 行情提醒\n> ${symbol} 价格已触发**${directionCN}**提醒\n> 当前价格: **$${price.toFixed(2)}**\n> 时间: ${new Date().toLocaleString('zh-CN')}`;
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ msgtype: 'markdown', markdown: { content } }),
+    });
+    const data = await resp.json();
+    if (data.errcode === 0) addLog(`&#x1f4e2; 企业微信已发送: ${symbol} $${price.toFixed(2)} (${directionCN})`);
+    else addLog(`&#x274c; 企业微信失败: ${JSON.stringify(data)}`);
+  } catch (e) { addLog(`&#x274c; 企业微信异常: ${e.message}`); }
+}
+
+async function sendDingTalkAlert(url, symbol, price, directionCN) {
+  const text = `## 行情提醒\n\n> ${symbol} 价格已触发**${directionCN}**提醒\n\n> 当前价格: **$${price.toFixed(2)}**\n\n> 时间: ${new Date().toLocaleString('zh-CN')}`;
+  try {
+    const resp = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ msgtype: 'markdown', markdown: { title: `行情提醒 - ${symbol}`, text } }),
+    });
+    const data = await resp.json();
+    if (data.errcode === 0) addLog(`&#x1f4e2; 钉钉已发送: ${symbol} $${price.toFixed(2)} (${directionCN})`);
+    else addLog(`&#x274c; 钉钉失败: ${JSON.stringify(data)}`);
+  } catch (e) { addLog(`&#x274c; 钉钉异常: ${e.message}`); }
+}
+
+async function sendTwilioAlert(symbol, price, directionCN) {
+  try {
+    const twiml = `<Response><Say language="zh-CN">${symbol} 价格已触发${directionCN}提醒，当前价格 ${price.toFixed(2)} 美元。</Say></Response>`;
+    const auth = btoa(`${state.twilioSid}:${state.twilioToken}`);
+    const formBody = new URLSearchParams({ To: state.phone, From: state.twilioFrom, Twiml: twiml });
+    const resp = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${state.twilioSid}/Calls.json`, {
+      method: 'POST', headers: { 'Authorization': `Basic ${auth}` }, body: formBody,
+    });
+    if (resp.ok) addLog(`&#x1f4de; Twilio 呼叫已发起: ${symbol} $${price.toFixed(2)} (${directionCN})`);
+    else { const err = await resp.json(); addLog(`&#x274c; Twilio 失败: ${err.message || resp.status}`); }
+  } catch (e) { addLog(`&#x274c; Twilio 异常: ${e.message}`); }
+}
+
+async function sendWebhookAlert(url, symbol, price, directionCN, now) {
+  try {
+    await fetch(url, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ symbol, price, direction: directionCN, phone: state.phone, timestamp: now }),
+    });
+    addLog(`&#x1f517; Webhook 已发送: ${symbol} $${price.toFixed(2)} (${directionCN})`);
+  } catch (e) { addLog(`&#x274c; Webhook 失败: ${e.message}`); }
+}
+
+function maskPhone(phone) {
+  if (!phone || phone.length < 4) return phone;
+  return phone.slice(0, -4).replace(/\d/g, '*') + phone.slice(-4);
+}
+
+// ===================================================================
+// BINANCE API
+// ===================================================================
+async function fetchPrice(symbol) {
+  const url = `${state.apiUrl}/api/v3/ticker/price?symbol=${symbol.toUpperCase()}`;
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const data = await resp.json();
+  return parseFloat(data.price);
+}
+
+async function fetchPrices(symbols) {
+  if (symbols.length === 0) return {};
+  if (symbols.length === 1) {
+    const p = await fetchPrice(symbols[0]);
+    return { [symbols[0].toUpperCase()]: p };
+  }
+  const url = `${state.apiUrl}/api/v3/ticker/price`;
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const data = await resp.json();
+  const upper = new Set(symbols.map(s => s.toUpperCase()));
+  const result = {};
+  for (const item of data) {
+    if (upper.has(item.symbol)) result[item.symbol] = parseFloat(item.price);
+  }
+  return result;
+}
+
+async function fetchAllSymbols() {
+  try {
+    const resp = await fetch(`${state.apiUrl}/api/v3/exchangeInfo`);
+    const data = await resp.json();
+    allSymbols = data.symbols.map(s => s.symbol).sort();
+    localStorage.setItem('crypto_monitor_symbols', JSON.stringify(allSymbols));
+    localStorage.setItem('crypto_monitor_symbols_time', Date.now().toString());
+  } catch (e) {
+    // use cached if available
+    const cached = localStorage.getItem('crypto_monitor_symbols');
+    if (cached) allSymbols = JSON.parse(cached);
+  }
+}
+
+function searchSymbols(q) {
+  const upper = q.toUpperCase();
+  return allSymbols.filter(s => s.includes(upper)).slice(0, 10);
+}
+
+// ===================================================================
+// MONITOR LOOP
+// ===================================================================
+async function monitorTick() {
+  const enabled = state.entries.filter(e => e.enabled);
+  if (enabled.length === 0) return;
+
+  try {
+    const prices = await fetchPrices(enabled.map(e => e.symbol));
+    for (const entry of enabled) {
+      const price = prices[entry.symbol.toUpperCase()];
+      if (price === undefined) continue;
+
+      entry.last_price = price;
+      checkThreshold(entry, price);
+    }
+    saveState();
+    renderTable();
+  } catch (e) {
+    console.warn('monitor tick error:', e.message);
+  }
+}
+
+function checkThreshold(entry, price) {
+  let triggered = false;
+  let direction = null;
+
+  if (entry.threshold_above !== null && price > entry.threshold_above) {
+    triggered = true;
+    direction = 'above';
+  } else if (entry.threshold_below !== null && price < entry.threshold_below) {
+    triggered = true;
+    direction = 'below';
+  }
+
+  if (!triggered) return;
+
+  const now = Date.now();
+  if (entry.last_alerted_at) {
+    const elapsed = (now - entry.last_alerted_at) / 1000;
+    if (elapsed < state.cooldown) return;
+  }
+
+  // ALERT!
+  entry.last_alerted_at = now;
+  const directionCN = direction === 'above' ? '高于' : '低于';
+
+  // Flash background
+  const flash = document.getElementById('alert-flash');
+  flash.classList.add('active');
+  setTimeout(() => flash.classList.remove('active'), 600);
+
+  // Sound
+  playAlertSound();
+
+  // Browser notification
+  if (state.alertProviders.includes('browser')) {
+    sendBrowserNotification(
+      `${entry.symbol} 价格告警`,
+      `当前 $${price.toLocaleString('en-US', {minimumFractionDigits: 2})} 已${directionCN}阈值`
+    );
+  }
+
+  // External alerts (wechat, dingtalk, twilio, webhook)
+  sendExternalAlerts(entry.symbol, price, direction);
+
+  // Log
+  const msg = `&#x1f514; ${entry.symbol} $${price.toFixed(2)} (${directionCN}阈值) - ${new Date().toLocaleTimeString('zh-CN')}`;
+  addLog(msg);
+  toast(`${entry.symbol} $${price.toFixed(2)} 触发${directionCN}告警`, 'error');
+
+  saveState();
+}
+
+// ===================================================================
+// UI RENDER
+// ===================================================================
+function renderTable() {
+  const tbody = document.getElementById('table-body');
+  if (state.entries.length === 0) {
+    tbody.innerHTML = '<tr><td colspan="7" style="text-align:center;color:var(--muted);padding:24px">暂无监控项，在上方添加</td></tr>';
+  } else {
+    tbody.innerHTML = state.entries.map(e => {
+      const priceStr = e.last_price !== null
+        ? '$' + e.last_price.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 8})
+        : '<span class="text-muted">等待数据...</span>';
+      const aboveStr = e.threshold_above !== null ? '$' + e.threshold_above.toLocaleString('en-US', {maximumFractionDigits: 8}) : '-';
+      const belowStr = e.threshold_below !== null ? '$' + e.threshold_below.toLocaleString('en-US', {maximumFractionDigits: 8}) : '-';
+      const alertTime = e.last_alerted_at
+        ? new Date(e.last_alerted_at).toLocaleString('zh-CN', {month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})
+        : '-';
+      return `
+        <tr>
+          <td><strong>${e.symbol}</strong></td>
+          <td>${priceStr}</td>
+          <td>${aboveStr}</td>
+          <td>${belowStr}</td>
+          <td><span class="tag ${e.enabled ? 'tag-on' : 'tag-off'}">${e.enabled ? '启用' : '停用'}</span></td>
+          <td style="font-size:.78rem;color:var(--muted)">${alertTime}</td>
+          <td>
+            <div class="actions">
+              <button class="btn-sm btn-outline" onclick="toggleEntry('${e.symbol}')" title="${e.enabled ? '停用' : '启用'}">${e.enabled ? '&#x23F8;' : '&#x25B6;'}</button>
+              <button class="btn-sm btn-danger" onclick="removeEntry('${e.symbol}')" title="删除">&#x2715;</button>
+            </div>
+          </td>
+        </tr>`;
+    }).join('');
+  }
+  document.getElementById('status-count').textContent = `${state.entries.filter(e => e.enabled).length} / ${state.entries.length}`;
+}
+
+function renderLogs() {
+  const el = document.getElementById('log-list');
+  if (alertLogs.length === 0) {
+    el.innerHTML = '<span class="text-muted">暂无告警记录</span>';
+  } else {
+    el.innerHTML = alertLogs.slice(-50).reverse().map(l => `<div>${l}</div>`).join('');
+  }
+}
+
+function renderStatus() {
+  const names = { browser: '浏览器通知', wechat: '企业微信', dingtalk: '钉钉', twilio: 'Twilio', webhook: 'Webhook' };
+  const labels = state.alertProviders.map(p => names[p] || p);
+  document.getElementById('status-alert-mode').textContent = labels.join(' + ') || '浏览器通知';
+  document.getElementById('status-phone').textContent = state.phone ? maskPhone(state.phone) : '未设置';
+}
+
+function refreshUI() {
+  renderTable();
+  renderLogs();
+  renderStatus();
+  updateSettingsForm();
+}
+
+// ===================================================================
+// ACTIONS
+// ===================================================================
+function addEntry() {
+  const symbol = document.getElementById('symbol-input').value.trim().toUpperCase();
+  const aboveStr = document.getElementById('above-input').value.trim();
+  const belowStr = document.getElementById('below-input').value.trim();
+
+  if (!symbol) return toast('请输入交易对', 'error');
+  if (!aboveStr && !belowStr) return toast('至少设置一个价格阈值', 'error');
+  if (state.entries.find(e => e.symbol === symbol)) return toast(`${symbol} 已在监控列表中`, 'error');
+
+  const entry = {
+    symbol,
+    threshold_above: aboveStr ? parseFloat(aboveStr) : null,
+    threshold_below: belowStr ? parseFloat(belowStr) : null,
+    enabled: true,
+    last_price: null,
+    last_alerted_at: null,
+    created_at: Date.now(),
+  };
+
+  state.entries.push(entry);
+  saveState();
+  toast(`已添加 ${symbol}`, 'success');
+
+  document.getElementById('symbol-input').value = '';
+  document.getElementById('above-input').value = '';
+  document.getElementById('below-input').value = '';
+  refreshUI();
+  refreshPrices(); // fetch price immediately
+}
+
+function removeEntry(symbol) {
+  if (!confirm(`确认删除 ${symbol}？`)) return;
+  state.entries = state.entries.filter(e => e.symbol !== symbol);
+  saveState();
+  toast(`已移除 ${symbol}`, 'success');
+  refreshUI();
+}
+
+function toggleEntry(symbol) {
+  const entry = state.entries.find(e => e.symbol === symbol);
+  if (!entry) return;
+  entry.enabled = !entry.enabled;
+  saveState();
+  toast(`${symbol} 已${entry.enabled ? '启用' : '停用'}`, 'success');
+  refreshUI();
+}
+
+function clearAll() {
+  if (!confirm('确认清空所有监控项？')) return;
+  state.entries = [];
+  saveState();
+  toast('已清空全部监控项', 'success');
+  refreshUI();
+}
+
+function addLog(msg) {
+  alertLogs.push(`<span style="color:var(--muted)">[${new Date().toLocaleTimeString('zh-CN')}]</span> ${msg}`);
+  saveLogs();
+  renderLogs();
+}
+
+function clearLogs() {
+  alertLogs = [];
+  saveLogs();
+  renderLogs();
+}
+
+async function refreshPrices() {
+  const enabled = state.entries.filter(e => e.enabled);
+  if (enabled.length === 0) return;
+  try {
+    const prices = await fetchPrices(enabled.map(e => e.symbol));
+    for (const entry of enabled) {
+      const price = prices[entry.symbol.toUpperCase()];
+      if (price !== undefined) entry.last_price = price;
+    }
+    saveState();
+    renderTable();
+    toast(`已刷新 ${Object.keys(prices).length} 个价格`, 'success');
+  } catch (e) {
+    toast('获取价格失败: ' + e.message, 'error');
+  }
+}
+
+// ===================================================================
+// SETTINGS MODAL
+// ===================================================================
+function openSettings() {
+  updateSettingsForm();
+  document.getElementById('settings-modal').classList.remove('hidden');
+}
+
+function closeSettings() {
+  document.getElementById('settings-modal').classList.add('hidden');
+}
+
+function updateSettingsForm() {
+  document.getElementById('setting-api-url').value = state.apiUrl;
+  document.getElementById('setting-poll-interval').value = state.pollInterval;
+  document.getElementById('setting-cooldown').value = state.cooldown;
+  document.getElementById('setting-provider-browser').checked = state.alertProviders.includes('browser');
+  document.getElementById('setting-provider-wechat').checked = state.alertProviders.includes('wechat');
+  document.getElementById('setting-provider-dingtalk').checked = state.alertProviders.includes('dingtalk');
+  document.getElementById('setting-provider-twilio').checked = state.alertProviders.includes('twilio');
+  document.getElementById('setting-provider-webhook').checked = state.alertProviders.includes('webhook');
+  document.getElementById('setting-wechat-url').value = state.wechatUrl;
+  document.getElementById('setting-dingtalk-url').value = state.dingtalkUrl;
+  document.getElementById('setting-twilio-sid').value = state.twilioSid;
+  document.getElementById('setting-twilio-token').value = state.twilioToken;
+  document.getElementById('setting-twilio-from').value = state.twilioFrom;
+  document.getElementById('setting-webhook-url').value = state.webhookUrl;
+  document.getElementById('setting-phone').value = state.phone;
+  toggleProviderFields();
+}
+
+function toggleProviderFields() {
+  document.getElementById('wechat-settings').classList.toggle('hidden', !document.getElementById('setting-provider-wechat').checked);
+  document.getElementById('dingtalk-settings').classList.toggle('hidden', !document.getElementById('setting-provider-dingtalk').checked);
+  document.getElementById('twilio-settings').classList.toggle('hidden', !document.getElementById('setting-provider-twilio').checked);
+  document.getElementById('webhook-settings').classList.toggle('hidden', !document.getElementById('setting-provider-webhook').checked);
+}
+
+function saveSettings() {
+  state.apiUrl = document.getElementById('setting-api-url').value.trim() || 'https://api.binance.com';
+  state.pollInterval = parseInt(document.getElementById('setting-poll-interval').value) || 4;
+  state.cooldown = parseInt(document.getElementById('setting-cooldown').value) || 300;
+
+  const providers = [];
+  ['browser','wechat','dingtalk','twilio','webhook'].forEach(p => {
+    if (document.getElementById('setting-provider-' + p).checked) providers.push(p);
+  });
+  state.alertProviders = providers.length > 0 ? providers : ['browser'];
+
+  state.wechatUrl = document.getElementById('setting-wechat-url').value.trim();
+  state.dingtalkUrl = document.getElementById('setting-dingtalk-url').value.trim();
+  state.twilioSid = document.getElementById('setting-twilio-sid').value.trim();
+  state.twilioToken = document.getElementById('setting-twilio-token').value.trim();
+  state.twilioFrom = document.getElementById('setting-twilio-from').value.trim();
+  state.webhookUrl = document.getElementById('setting-webhook-url').value.trim();
+  state.phone = document.getElementById('setting-phone').value.trim();
+
+  saveState();
+  closeSettings();
+  refreshUI();
+  restartMonitor();
+  toast('设置已保存', 'success');
+}
+
+// ===================================================================
+// MONITOR CONTROL
+// ===================================================================
+function startMonitor() {
+  stopMonitor();
+  monitoringTimer = setInterval(monitorTick, state.pollInterval * 1000);
+  document.getElementById('status-dot').className = 'status-dot on';
+  document.getElementById('status-text').textContent = '运行中';
+}
+
+function stopMonitor() {
+  if (monitoringTimer) {
+    clearInterval(monitoringTimer);
+    monitoringTimer = null;
+  }
+}
+
+function restartMonitor() {
+  stopMonitor();
+  startMonitor();
+}
+
+// ===================================================================
+// SYMBOL AUTOCOMPLETE
+// ===================================================================
+const symbolInput = document.getElementById('symbol-input');
+const suggestionsEl = document.getElementById('symbol-suggestions');
+
+symbolInput.addEventListener('input', function() {
+  const q = this.value.trim().toUpperCase();
+  if (q.length < 1) { suggestionsEl.classList.remove('show'); return; }
+  const matches = searchSymbols(q);
+  if (matches.length === 0) {
+    suggestionsEl.innerHTML = '<div style="color:var(--muted)">未找到匹配</div>';
+  } else {
+    suggestionsEl.innerHTML = matches.map(s => `<div onclick="selectSymbol('${s}')">${s}</div>`).join('');
+  }
+  suggestionsEl.classList.add('show');
+});
+
+function selectSymbol(s) {
+  symbolInput.value = s;
+  suggestionsEl.classList.remove('show');
+}
+
+document.addEventListener('click', function(e) {
+  if (!e.target.closest('.symbol-wrapper')) suggestionsEl.classList.remove('show');
+});
+
+// Settings modal: toggle provider fields on checkbox change
+['wechat','dingtalk','twilio','webhook'].forEach(p => {
+  document.getElementById('setting-provider-' + p).addEventListener('change', toggleProviderFields);
+});
+
+// Close modal on overlay click
+document.getElementById('settings-modal').addEventListener('click', function(e) {
+  if (e.target === this) closeSettings();
+});
+
+// ===================================================================
+// TOAST
+// ===================================================================
+function toast(msg, type) {
+  const container = document.getElementById('toast-container');
+  const el = document.createElement('div');
+  el.className = 'toast ' + (type || '');
+  el.textContent = msg;
+  container.appendChild(el);
+  setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity .3s'; setTimeout(() => el.remove(), 300); }, 3500);
+}
+
+// ===================================================================
+// INIT
+// ===================================================================
+async function init() {
+  loadState();
+  loadLogs();
+
+  // Load cached symbols
+  const cached = localStorage.getItem('crypto_monitor_symbols');
+  const cachedTime = localStorage.getItem('crypto_monitor_symbols_time');
+  if (cached && cachedTime && (Date.now() - parseInt(cachedTime)) < 86400000) {
+    allSymbols = JSON.parse(cached);
+  }
+
+  refreshUI();
+  startMonitor();
+
+  // Fetch symbol list in background
+  fetchAllSymbols();
+
+  // Check notification permission
+  if ('Notification' in window && Notification.permission === 'granted') {
+    notificationGranted = true;
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') document.title = '行情提醒 - Crypto Monitor';
+  });
+}
+
+init();
+</script>
+</body>
+</html>

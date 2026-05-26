@@ -1,0 +1,1140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>港股打新分析工具 — HK IPO Analyzer</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg: #0d1117; --card: #161b22; --elevated: #1c2333;
+    --hover: #21262d; --border: #30363d;
+    --text: #e6edf3; --text2: #8b949e; --text3: #484f58;
+    --green: #2ea043; --red: #da3633; --amber: #d29922; --blue: #58a6ff;
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+    background: var(--bg); color: var(--text); min-height: 100vh; line-height: 1.5;
+  }
+
+  /* ── Header ── */
+  .header {
+    background: var(--card); border-bottom: 1px solid var(--border);
+    padding: 12px 24px; display: flex; align-items: center; justify-content: space-between;
+    position: sticky; top: 0; z-index: 50; gap: 12px; flex-wrap: wrap;
+  }
+  .header h1 { font-size: 1.05rem; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; }
+  .header h1 span { color: var(--green); }
+  .header-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+
+  .btn {
+    padding: 7px 16px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--elevated); color: var(--text); cursor: pointer;
+    font-size: 0.78rem; font-weight: 600; transition: all 0.15s; white-space: nowrap;
+  }
+  .btn:hover { background: var(--hover); border-color: var(--text2); }
+  .btn-accent { background: var(--green); color: #fff; border-color: var(--green); }
+  .btn-accent:hover { filter: brightness(1.1); }
+
+  /* ── Main layout ── */
+  .main { display: flex; gap: 18px; padding: 18px 24px; max-width: 1400px; margin: 0 auto; align-items: flex-start; }
+  .left-col { flex: 1; min-width: 0; }
+  .right-col { width: 320px; flex-shrink: 0; }
+
+  /* ── Cards ── */
+  .card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 18px; margin-bottom: 14px;
+  }
+  .card-header { font-size: 0.82rem; font-weight: 700; margin-bottom: 12px; display: flex; align-items: center; gap: 8px; }
+
+  /* ── IPO Card ── */
+  .ipo-card {
+    background: var(--card); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px 18px; margin-bottom: 10px;
+    cursor: pointer; transition: all 0.15s; overflow: hidden;
+  }
+  .ipo-card:hover { border-color: var(--blue); background: var(--elevated); }
+
+  .ipo-top { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 8px; }
+  .ipo-code { font-size: 0.7rem; color: var(--text2); font-weight: 500; }
+  .ipo-name { font-size: 0.95rem; font-weight: 700; }
+  .ipo-score-badge {
+    font-size: 1.05rem; font-weight: 800; padding: 4px 10px; border-radius: 8px;
+    min-width: 50px; text-align: center;
+  }
+
+  .ipo-meta { display: flex; gap: 16px; flex-wrap: wrap; margin-bottom: 8px; }
+  .ipo-meta-item { font-size: 0.74rem; color: var(--text2); }
+  .ipo-meta-item strong { color: var(--text); }
+
+  .mult-bar-wrap { display: flex; align-items: center; gap: 8px; font-size: 0.76rem; }
+  .mult-bar { flex: 1; height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; }
+  .mult-bar-fill { height: 100%; border-radius: 3px; transition: width 0.4s; }
+  .mult-label { font-weight: 600; min-width: 60px; text-align: right; }
+
+  .ipo-bottom { display: flex; justify-content: space-between; align-items: center; margin-top: 8px; }
+  .ipo-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tag {
+    font-size: 0.66rem; padding: 2px 8px; border-radius: 4px;
+    background: var(--elevated); color: var(--text2); border: 1px solid var(--border);
+  }
+
+  /* ── Market panel ── */
+  .mkt-row { display: flex; justify-content: space-between; padding: 5px 0; font-size: 0.8rem; }
+  .mkt-row .label { color: var(--text2); }
+  .mkt-row .val { font-weight: 600; }
+  .val.up { color: var(--green); } .val.down { color: var(--red); }
+  .hsi-big { font-size: 1.5rem; font-weight: 800; }
+
+  /* ── Modal ── */
+  .modal-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+    z-index: 100; align-items: center; justify-content: center;
+  }
+  .modal-overlay.active { display: flex; }
+  .modal {
+    background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+    width: 880px; max-width: 95vw; max-height: 90vh; overflow-y: auto;
+    padding: 26px 30px; position: relative;
+  }
+  .modal-close {
+    position: absolute; top: 14px; right: 18px;
+    background: none; border: none; color: var(--text2); font-size: 1.4rem;
+    cursor: pointer; line-height: 1; z-index: 10;
+  }
+  .modal-close:hover { color: var(--text); }
+
+  .section-title {
+    font-size: 0.83rem; font-weight: 700; margin: 18px 0 10px;
+    padding-bottom: 6px; border-bottom: 1px solid var(--border);
+  }
+
+  /* ── Score breakdown ── */
+  .factor-row { display: flex; align-items: center; gap: 10px; padding: 5px 0; font-size: 0.78rem; }
+  .factor-row .fname { width: 75px; flex-shrink: 0; color: var(--text2); }
+  .factor-row .fbar-wrap { flex: 1; height: 7px; background: var(--border); border-radius: 4px; overflow: hidden; }
+  .factor-row .fbar { height: 100%; border-radius: 4px; }
+  .factor-row .fscore { width: 36px; text-align: right; font-weight: 600; }
+  .factor-row .fweight { width: 50px; text-align: right; color: var(--text3); font-size: 0.7rem; }
+
+  /* ── Allotment table ── */
+  .allo-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; margin-top: 6px; }
+  .allo-table th, .allo-table td { padding: 7px 9px; text-align: right; border-bottom: 1px solid var(--border); }
+  .allo-table th { color: var(--text2); font-weight: 600; font-size: 0.7rem; }
+  .allo-table td:first-child, .allo-table th:first-child { text-align: left; }
+  .allo-table tr:hover { background: var(--hover); }
+  .rec-tag {
+    display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 0.66rem; font-weight: 600;
+  }
+
+  /* ── Manual form ── */
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .form-group { display: flex; flex-direction: column; gap: 3px; }
+  .form-group.full { grid-column: 1 / -1; }
+  .form-group label { font-size: 0.73rem; color: var(--text2); font-weight: 500; }
+  .form-group input, .form-group textarea, .form-group select {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 6px;
+    padding: 7px 9px; color: var(--text); font: inherit; font-size: 0.8rem; outline: none;
+  }
+  .form-group input:focus, .form-group textarea:focus { border-color: var(--blue); }
+  .form-group textarea { min-height: 60px; resize: vertical; }
+
+  .empty { text-align: center; color: var(--text2); padding: 40px 0; font-size: 0.85rem; }
+  .toast {
+    position: fixed; top: 20px; left: 50%; transform: translateX(-50%) translateY(-120px);
+    background: var(--elevated); color: var(--text); border: 1px solid var(--border);
+    padding: 12px 24px; border-radius: 10px; font-weight: 600; font-size: 0.85rem;
+    transition: transform 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    z-index: 200; pointer-events: none;
+  }
+  .toast.show { transform: translateX(-50%) translateY(0); }
+
+  @media (max-width: 800px) {
+    .main { flex-direction: column; padding: 12px; }
+    .right-col { width: 100%; }
+    .form-grid { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<div class="toast" id="toast"></div>
+
+<!-- Header -->
+<div class="header">
+  <h1><span>◆</span> 港股打新分析工具</h1>
+  <div class="header-actions">
+    <button class="btn" onclick="addSampleData()">加载示例数据</button>
+    <button class="btn btn-accent" onclick="showManualForm()">+ 手动录入</button>
+  </div>
+</div>
+
+<!-- Main -->
+<div class="main">
+  <div class="left-col" id="ipoList">
+    <div class="empty">暂无IPO数据<br><small>点击「加载示例数据」或「手动录入」开始分析</small></div>
+  </div>
+
+  <div class="right-col" id="marketPanel"></div>
+</div>
+
+<!-- Detail Modal -->
+<div class="modal-overlay" id="modalOverlay" onclick="if(event.target===this)closeModal()">
+  <div class="modal" id="modalContent"></div>
+</div>
+
+<!-- Manual Entry Modal -->
+<div class="modal-overlay" id="manualOverlay" onclick="if(event.target===this)closeManualForm()">
+  <div class="modal" id="manualForm" style="max-width:680px">
+    <button class="modal-close" onclick="closeManualForm()">✕</button>
+    <div class="card-header" style="margin-bottom:14px">手动录入新股数据</div>
+    <div class="form-grid">
+      <div class="form-group"><label>股票代码 *</label><input id="mf_code" placeholder="如: 09660"></div>
+      <div class="form-group"><label>股票名称 *</label><input id="mf_name" placeholder="如: 地平线机器人"></div>
+      <div class="form-group"><label>招股价下限 (HKD)</label><input id="mf_plow" type="number" step="0.01"></div>
+      <div class="form-group"><label>招股价上限 (HKD)</label><input id="mf_phigh" type="number" step="0.01"></div>
+      <div class="form-group"><label>每手股数</label><input id="mf_lot" type="number" value="100"></div>
+      <div class="form-group"><label>总发行股数 (百万)</label><input id="mf_shares" type="number" step="0.1" value="100"></div>
+      <div class="form-group"><label>当前认购倍数</label><input id="mf_mult" type="number" step="0.1" value="1.0" placeholder="当前公开显示的倍数"></div>
+      <div class="form-group"><label>保证金认购额 (亿HKD)</label><input id="mf_margin" type="number" step="0.1" placeholder="券商保证金汇总金额"></div>
+      <div class="form-group"><label>行业</label><input id="mf_sector" placeholder="如: 人工智能、消费品牌"></div>
+      <div class="form-group"><label>保荐人 (逗号分隔)</label><input id="mf_uw" placeholder="如: 中金, 高盛"></div>
+      <div class="form-group"><label>基石投资者</label><input id="mf_cs" placeholder="如: 红杉:15, 淡马锡:8"></div>
+      <div class="form-group"><label>近三年营收 (亿, 逗号分隔)</label><input id="mf_rev" placeholder="如: 52, 78, 105"></div>
+      <div class="form-group"><label>近三年净利润 (亿)</label><input id="mf_profit" placeholder="如: -5, 2, 11"></div>
+      <div class="form-group"><label>市盈率(低)</label><input id="mf_pe_low" type="number" step="0.1"></div>
+      <div class="form-group"><label>市盈率(高)</label><input id="mf_pe_high" type="number" step="0.1"></div>
+      <div class="form-group"><label>认购开始日</label><input id="mf_start" type="date"></div>
+      <div class="form-group"><label>认购截止日</label><input id="mf_end" type="date"></div>
+      <div class="form-group"><label>上市日</label><input id="mf_listing" type="date"></div>
+      <div class="form-group full"><label>募资用途</label><textarea id="mf_use" placeholder="如: 45%用于研发，25%用于市场拓展..."></textarea></div>
+    </div>
+    <div style="margin-top:14px;display:flex;gap:10px;justify-content:flex-end">
+      <button class="btn" onclick="closeManualForm()">取消</button>
+      <button class="btn btn-accent" onclick="submitManual()">保存并评分</button>
+    </div>
+    <div id="manualMsg" style="margin-top:8px;font-size:0.78rem"></div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+// Scoring Engine (JS port of engine/)
+// ============================================================
+
+const SECTOR_TIERS = {
+  "人工智能":1,"AI":1,"半导体":1,"芯片":1,"大模型":1,
+  "生物科技":1,"生物医药":1,"创新药":1,"CXO":1,"基因编辑":1,
+  "SaaS":1,"云计算":1,"机器人":1,"自动驾驶":1,"量子计算":1,"元宇宙":1,
+  "新能源":2,"新能源汽车":2,"光伏":2,"储能":2,"锂电池":2,
+  "消费":2,"消费品牌":2,"餐饮":2,"新零售":2,"潮玩":2,
+  "高端制造":2,"医疗器械":2,"精密制造":2,"电竞":2,"游戏":2,"直播":2,"短视频":2,
+  "金融":3,"保险":3,"银行":3,"券商":3,
+  "房地产":3,"物业管理":3,"建筑":3,"建材":3,
+  "传统制造":3,"化工":3,"钢铁":3,"纺织":3,"教育":3,"医疗服務":3,"环保":3,
+  "矿业":4,"农业":4,"公用事业":4,"物流":4,"航运":4,
+  "SPAC":5,"壳":5,"投资公司":5,
+};
+const SECTOR_SCORES = {1:[85,100],2:[65,84],3:[45,64],4:[25,44],5:[0,24]};
+
+const UW_TIERS = {};
+["CICC","中金","中金公司","Goldman Sachs","高盛","Goldman","Morgan Stanley","摩根士丹利","大摩","J.P. Morgan","摩根大通","小摩","UBS","瑞银","Credit Suisse","瑞信","花旗","Citi","美林","BofA","汇丰","HSBC"].forEach(n=>UW_TIERS[n]=1);
+["中信证券","中信","海通国际","海通","华泰","华泰国际","招银国际","CMBI","建银国际","CCBI","农银国际","中银国际","工银国际","交银国际","国信证券"].forEach(n=>UW_TIERS[n]=2);
+["国泰君安","国泰君安国际","光大证券","光大","申万宏源","申万","兴业证券","兴业","广发证券","广发","招商证券","东方证券","东方","平安证券","平安","中信建投","中信建投国际"].forEach(n=>UW_TIERS[n]=3);
+const UW_TIER_SCORES = {1:[88,100],2:[70,87],3:[50,69],4:[25,49],5:[0,24]};
+
+const CS_TIERS = {};
+["社保基金","全国社保基金","淡马锡","Temasek","GIC","新加坡政府投资","中投","CIC","卡塔尔投资局","阿布扎比投资局","挪威主权基金"].forEach(n=>CS_TIERS[n]=1);
+["红杉","Sequoia","高瓴","Hillhouse","软银","SoftBank","腾讯","Tencent","阿里巴巴","Alibaba","字节跳动","美团","小米","厚朴","博裕","春华","鼎晖","CPPIB","加拿大养老"].forEach(n=>CS_TIERS[n]=2);
+["宁德时代","CATL","比亚迪","BYD","药明","百济神州"].forEach(n=>CS_TIERS[n]=3);
+["富达","Fidelity","贝莱德","BlackRock","施罗德","华夏基金","易方达","嘉实"].forEach(n=>CS_TIERS[n]=4);
+const CS_TIER_SCORES = {1:100,2:85,3:70,4:50,5:20};
+
+const PE_BENCHMARKS = {
+  "生物科技":35,"生物医药":35,"创新药":40,"CXO":30,"医疗器械":28,
+  "人工智能":45,"AI":45,"SaaS":40,"云计算":40,"半导体":30,"机器人":50,
+  "新能源":20,"新能源汽车":25,"光伏":12,"储能":22,"锂电池":18,
+  "消费":22,"消费品牌":25,"餐饮":20,"新零售":18,"潮玩":30,
+  "金融":8,"保险":10,"银行":6,"券商":12,"房地产":5,"物业管理":10,"建筑":8,
+  "高端制造":22,"传统制造":12,"化工":10,"钢铁":7,
+  "游戏":15,"电竞":15,"直播":12,"短视频":18,"教育":15,"医疗服務":20,"物流":10,"航运":6,
+  "环保":10,"公用事业":8,"矿业":8,"农业":8,
+};
+
+// ============================================================
+// Factor scoring functions
+// ============================================================
+
+function scoreIndustry(sector) {
+  if (!sector) return [null, "无行业信息"];
+  const sl = sector.toLowerCase().trim();
+  let bestTier = 5, matched = "";
+  for (const [key, tier] of Object.entries(SECTOR_TIERS)) {
+    if (sl.includes(key.toLowerCase()) || key.toLowerCase().includes(sl)) {
+      if (tier < bestTier) { bestTier = tier; matched = key; }
+    }
+  }
+  const [lo, hi] = SECTOR_SCORES[bestTier] || [0, 24];
+  const tierNames = {1:"热门赛道",2:"较好赛道",3:"中性赛道",4:"冷门赛道",5:"回避赛道"};
+  return [(lo+hi)/2, `行业「${sector}」属于${tierNames[bestTier]}（匹配: ${matched||'无'}）`];
+}
+
+function scoreFinancial(revenue, profit, cagr) {
+  if (!revenue.length && !profit.length) return [null, "无财务数据"];
+  // CAGR
+  let cagrVal = cagr;
+  if (cagrVal == null && revenue.length >= 2) {
+    cagrVal = (Math.pow(revenue[revenue.length-1] / revenue[0], 1/(revenue.length-1)) - 1) * 100;
+  }
+  if (cagrVal == null) cagrVal = 0;
+
+  let cagrScore, cagrLabel;
+  if (cagrVal > 50) { cagrScore = 95; cagrLabel = `高速增长 (${cagrVal.toFixed(0)}%)`; }
+  else if (cagrVal > 30) { cagrScore = 85; cagrLabel = `快速增长 (${cagrVal.toFixed(0)}%)`; }
+  else if (cagrVal > 15) { cagrScore = 65; cagrLabel = `稳定增长 (${cagrVal.toFixed(0)}%)`; }
+  else if (cagrVal > 0) { cagrScore = 45; cagrLabel = `缓慢增长 (${cagrVal.toFixed(0)}%)`; }
+  else { cagrScore = 15; cagrLabel = `负增长 (${cagrVal.toFixed(0)}%)`; }
+
+  // Profitability
+  let profitScore, profitLabel;
+  if (profit.length >= 2) {
+    const recent = profit[profit.length-1], earlier = profit[profit.length-2];
+    if (recent > 0 && recent > earlier) { profitScore = 95; profitLabel = "盈利且增长"; }
+    else if (recent > 0) { profitScore = 55; profitLabel = "盈利但下滑"; }
+    else if (recent > earlier) { profitScore = 50; profitLabel = "亏损收窄"; }
+    else { profitScore = 15; profitLabel = "亏损扩大"; }
+  } else { profitScore = 40; profitLabel = "无盈利数据"; }
+
+  // Scale
+  let scaleScore, scaleLabel;
+  if (revenue.length) {
+    const r = revenue[revenue.length-1];
+    if (r > 100) { scaleScore = 90; scaleLabel = `大型 (${(r).toFixed(0)}亿)`; }
+    else if (r > 10) { scaleScore = 70; scaleLabel = `中型 (${(r).toFixed(0)}亿)`; }
+    else if (r > 1) { scaleScore = 50; scaleLabel = `小型 (${(r).toFixed(0)}亿)`; }
+    else { scaleScore = 25; scaleLabel = `微型 (${(r).toFixed(0)}亿)`; }
+  } else { scaleScore = 40; scaleLabel = "未知规模"; }
+
+  const total = cagrScore * 0.4 + profitScore * 0.4 + scaleScore * 0.2;
+  return [total, `营收CAGR: ${cagrLabel}；盈利: ${profitLabel}；规模: ${scaleLabel}`];
+}
+
+function scoreValuation(peLow, peHigh, sector, mktCapLow, mktCapHigh) {
+  let benchPE = 15;
+  const sl = (sector||"").toLowerCase().trim();
+  for (const [key, pe] of Object.entries(PE_BENCHMARKS)) {
+    if (sl.includes(key.toLowerCase()) || key.toLowerCase().includes(sl)) { benchPE = pe; break; }
+  }
+  if (peHigh != null && peHigh > 0) {
+    const pev = peLow != null ? (peLow + peHigh) / 2 : peHigh;
+    const ratio = pev / benchPE;
+    if (ratio < 0.7) return [92, `显著低估 (PE ${pev.toFixed(1)} vs 行业 ${benchPE})`];
+    if (ratio < 1.0) return [78, `合理偏低 (PE ${pev.toFixed(1)} vs 行业 ${benchPE})`];
+    if (ratio < 1.3) return [60, `合理偏高 (PE ${pev.toFixed(1)} vs 行业 ${benchPE})`];
+    if (ratio < 2.0) return [35, `偏贵 (PE ${pev.toFixed(1)} vs 行业 ${benchPE})`];
+    return [15, `显著高估 (PE ${pev.toFixed(1)} vs 行业 ${benchPE})`];
+  }
+  let val = 40, label = "尚未盈利";
+  const midCap = (mktCapLow && mktCapHigh) ? (mktCapLow + mktCapHigh) / 2 : null;
+  if (midCap && midCap < 20) { val = 50; label += "（小市值有想象空间）"; }
+  else if (midCap && midCap > 500) { val = 30; label += "（大市值警惕泡沫）"; }
+  return [val, label];
+}
+
+function scoreUnderwriters(uwList) {
+  if (!uwList || uwList.length === 0) return [25, "无保荐人信息"];
+  let totalScore = 0, totalWeight = 0;
+  uwList.forEach((uw, i) => {
+    const tier = UW_TIERS[uw] || UW_TIERS[uw.trim()] || 4;
+    const [lo, hi] = UW_TIER_SCORES[tier] || [25, 49];
+    const w = i === 0 ? 1.5 : 1.0;
+    totalScore += (lo + hi) / 2 * w;
+    totalWeight += w;
+  });
+  const sc = totalWeight > 0 ? totalScore / totalWeight : 25;
+  const lead = uwList[0];
+  const leadTier = UW_TIERS[lead] || UW_TIERS[lead.trim()] || 4;
+  const tierNames = {1:"顶级",2:"一线",3:"二线",4:"小型",5:"未知"};
+  return [sc, `保荐人: ${uwList.slice(0,3).join(', ')}（主导: ${lead}, ${tierNames[leadTier]}）`];
+}
+
+function scoreCornerstones(csList) {
+  if (!csList || csList.length === 0) return [20, "无基石投资者"];
+  const totalPct = csList.reduce((s,c) => s + (c.pct||0), 0);
+  const pctScore = totalPct > 50 ? 100 : totalPct > 30 ? 85 : totalPct > 15 ? 65 : totalPct > 5 ? 40 : 15;
+  const qualScores = csList.map(c => {
+    const tier = CS_TIERS[c.name] || CS_TIERS[(c.name||"").trim()] || 5;
+    return CS_TIER_SCORES[tier] || 20;
+  });
+  const avgQ = qualScores.reduce((a,b)=>a+b,0) / qualScores.length;
+  const total = pctScore * 0.5 + avgQ * 0.5;
+  const names = csList.map(c=>c.name).slice(0,4).join(', ');
+  return [total, `基石占比 ${totalPct.toFixed(0)}%，机构: ${names}`];
+}
+
+function scoreSentiment(recentReturns, hsiChange) {
+  let ipoScore = 0, ipoPart = "";
+  if (recentReturns && recentReturns.length) {
+    const avg = recentReturns.reduce((a,b)=>a+b,0) / recentReturns.length;
+    if (avg > 30) ipoScore = 100;
+    else if (avg > 15) ipoScore = 80;
+    else if (avg > 5) ipoScore = 60;
+    else if (avg > -5) ipoScore = 40;
+    else if (avg > -15) ipoScore = 20;
+    else ipoScore = 10;
+    ipoPart = `近${recentReturns.length}只新股首日平均 ${avg.toFixed(1)}%`;
+  }
+  let hsiScore = 50;
+  if (hsiChange != null) {
+    if (hsiChange > 5) hsiScore = 100;
+    else if (hsiChange > 2) hsiScore = 75;
+    else if (hsiChange > -2) hsiScore = 50;
+    else if (hsiChange > -5) hsiScore = 30;
+    else hsiScore = 15;
+  }
+  const total = recentReturns ? ipoScore * 0.6 + hsiScore * 0.4 : hsiScore;
+  return [total, `${ipoPart}；恒指月涨跌 ${hsiChange!=null ? (hsiChange>0?'+':'')+hsiChange.toFixed(1)+'%' : '无数据'}`];
+}
+
+function scoreMomentum(mult) {
+  if (mult == null) return [null, "无认购倍数数据"];
+  const x = mult;
+  if (x < 0.5) return [5, `认购不足 (${x.toFixed(1)}x)`];
+  if (x < 2) return [15, `轻微超购 (${x.toFixed(1)}x)`];
+  if (x < 5) return [30, `温和超购 (${x.toFixed(1)}x)`];
+  if (x < 15) return [45, `中等热度 (${x.toFixed(1)}x)`];
+  if (x < 30) return [60, `较热 (${x.toFixed(1)}x)`];
+  if (x < 50) return [75, `热门 (${x.toFixed(1)}x)`];
+  if (x < 100) return [88, `非常热门 (${x.toFixed(1)}x)`];
+  if (x < 200) return [95, `极度火爆 (${x.toFixed(1)}x)`];
+  return [100, `超级火爆 (${x.toFixed(1)}x)`];
+}
+
+function scoreProceeds(text) {
+  if (!text || !text.trim()) return [50, "无资金用途信息"];
+  const t = text.toLowerCase();
+  const posK = ["研发","r&d","扩张","拓展","扩大","新产品","技术","创新","市场推广","品牌","数字化","升级","产能","收购"];
+  const negK = ["偿债","还债","债务","借款","还贷","贷款","一般公司用途","营运资金","补充流动"];
+  const pos = posK.filter(k => t.includes(k)).length;
+  const neg = negK.filter(k => t.includes(k)).length;
+  if (pos >= 3 && neg === 0) return [90, `正面用途为主（${pos}项研发/扩张）`];
+  if (pos >= 2 && neg <= 1) return [75, `偏正面（${pos}项发展相关）`];
+  if (pos >= 1 && neg === 0) return [65, `有一定发展用途`];
+  if (pos >= 1 && neg >= 1) return [50, `用途中性（发展${pos} vs 偿债${neg}）`];
+  if (pos === 0 && neg >= 2) return [25, `负面：大量偿债/营运资金`];
+  if (pos === 0 && neg === 1) return [40, `偏负面：主要用于偿债`];
+  return [50, "用途信息不明确"];
+}
+
+// ============================================================
+// Score aggregator
+// ============================================================
+
+const WEIGHTS = [
+  ["industry_sector",       0.15, "行业赛道"],
+  ["financial_performance", 0.18, "财务表现"],
+  ["valuation",             0.15, "估值水平"],
+  ["underwriter_quality",   0.12, "保荐人声誉"],
+  ["cornerstone_investors", 0.10, "基石投资者"],
+  ["market_sentiment",      0.12, "市场情绪"],
+  ["subscription_momentum", 0.10, "认购倍数动能"],
+  ["use_of_proceeds",       0.08, "资金用途"],
+];
+
+function scoreIPO(ipo) {
+  const market = getMarketData();
+  const factors = [
+    { key: "industry_sector",       result: scoreIndustry(ipo.industry_sector) },
+    { key: "financial_performance", result: scoreFinancial(ipo.revenue_history||[], ipo.net_profit_history||[], ipo.revenue_cagr) },
+    { key: "valuation",             result: scoreValuation(ipo.pe_ratio_low, ipo.pe_ratio_high, ipo.industry_sector, ipo.market_cap_low, ipo.market_cap_high) },
+    { key: "underwriter_quality",   result: scoreUnderwriters(ipo.underwriters) },
+    { key: "cornerstone_investors", result: scoreCornerstones(ipo.cornerstones) },
+    { key: "market_sentiment",      result: scoreSentiment(market.recent_ipo_returns, market.hsi_change_1m) },
+    { key: "subscription_momentum", result: scoreMomentum(ipo.subscription_multiple) },
+    { key: "use_of_proceeds",       result: scoreUseOfProceeds(ipo) },
+  ];
+
+  function scoreUseOfProceeds(ipo) {
+    // Handle both text and structured
+    const text = ipo.use_of_proceeds || "";
+    return scoreProceeds(text);
+  }
+
+  const result = { total: 0, recommendation: "", recommendation_label: "", factors: [], missing: [], warnings: [] };
+  let availWeight = 0;
+  const scoredFactors = [];
+
+  factors.forEach((f, i) => {
+    const w = WEIGHTS[i];
+    if (f.result[0] == null) {
+      result.missing.push(w[2]);
+      return;
+    }
+    availWeight += w[1];
+    scoredFactors.push({ ...f, weight: w[1], name: w[2] });
+  });
+
+  if (availWeight === 0) {
+    result.total = 50;
+    result.recommendation = "neutral";
+    result.recommendation_label = "数据不足";
+    result.warnings.push("所有因子均无数据");
+    return result;
+  }
+
+  scoredFactors.forEach(f => {
+    const nw = f.weight / availWeight;
+    const ws = f.result[0] * nw;
+    result.total += ws;
+    result.factors.push({
+      name: f.name,
+      raw: f.result[0],
+      weight: Math.round(nw * 1000) / 10,
+      weighted: Math.round(ws * 10) / 10,
+      explanation: f.result[1],
+    });
+  });
+
+  result.total = Math.round(result.total * 10) / 10;
+  if (result.total >= 80) { result.recommendation = "strong_buy"; result.recommendation_label = "强烈推荐认购"; }
+  else if (result.total >= 65) { result.recommendation = "recommend"; result.recommendation_label = "推荐认购"; }
+  else if (result.total >= 50) { result.recommendation = "neutral"; result.recommendation_label = "选择性认购"; }
+  else if (result.total >= 30) { result.recommendation = "avoid"; result.recommendation_label = "不建议认购"; }
+  else { result.recommendation = "strong_avoid"; result.recommendation_label = "回避"; }
+
+  if (result.missing.length) {
+    result.warnings.push(`以下因子无数据，已跳过: ${result.missing.join(', ')}`);
+  }
+  return result;
+}
+
+// ============================================================
+// Allotment Predictor (JS port of predictor/)
+// ============================================================
+
+const ALLOTMENT_PATTERNS = {
+  "0-1x":   {1:[90,100,100],5:[85,100,100],10:[80,100,100],50:[50,85,100],100:[20,60,100],350:[10,40,80],400:[30,70,100],1000:[20,60,100]},
+  "1-5x":   {1:[70,85,100],5:[55,75,95],10:[35,60,90],50:[15,38,70],100:[5,20,45],350:[1,5,15],400:[5,30,60],1000:[3,20,50]},
+  "5-15x":  {1:[35,55,80],5:[20,40,65],10:[10,28,50],50:[3,10,28],100:[1,5,15],350:[0.3,1.5,5],400:[1,8,22],1000:[0.5,5,15]},
+  "15-50x": {1:[10,25,45],5:[4,12,30],10:[1.5,6,18],50:[0.3,1.5,6],100:[0.1,0.6,3],350:[0.05,0.2,1],400:[0.2,1.5,5],1000:[0.1,0.8,3]},
+  "50-100x":{1:[2,8,20],5:[0.8,3.5,10],10:[0.3,2,6],50:[0.1,0.5,2.5],100:[0.03,0.2,1],350:[0.01,0.08,0.4],400:[0.08,0.6,2],1000:[0.04,0.3,1.5]},
+  "100-200x":{1:[0.5,3,10],5:[0.2,1.5,5],10:[0.08,0.8,3],50:[0.03,0.2,1.2],100:[0.01,0.1,0.6],350:[0.005,0.04,0.2],400:[0.04,0.3,1.2],1000:[0.02,0.15,0.8]},
+  "200-500x":{1:[0.1,1,5],5:[0.05,0.5,2.5],10:[0.02,0.3,1.5],50:[0.01,0.1,0.6],100:[0.005,0.05,0.3],350:[0.003,0.02,0.1],400:[0.02,0.15,0.6],1000:[0.01,0.08,0.4]},
+  "500x+":  {1:[0.05,0.5,3],5:[0.02,0.2,1.5],10:[0.01,0.12,0.8],50:[0.005,0.04,0.3],100:[0.003,0.02,0.15],350:[0.002,0.01,0.08],400:[0.01,0.08,0.3],1000:[0.005,0.04,0.2]},
+};
+
+function getBin(mult) {
+  if (mult < 1) return "0-1x";
+  if (mult < 5) return "1-5x";
+  if (mult < 15) return "5-15x";
+  if (mult < 50) return "15-50x";
+  if (mult < 100) return "50-100x";
+  if (mult < 200) return "100-200x";
+  if (mult < 500) return "200-500x";
+  return "500x+";
+}
+
+function interpolateRate(bin, lots) {
+  const pat = ALLOTMENT_PATTERNS[bin];
+  const known = Object.keys(pat).map(Number).sort((a,b)=>a-b);
+  if (lots <= known[0]) return pat[known[0]];
+  if (lots >= known[known.length-1]) return pat[known[known.length-1]];
+  for (let i = 0; i < known.length-1; i++) {
+    if (lots >= known[i] && lots <= known[i+1]) {
+      const frac = (lots - known[i]) / (known[i+1] - known[i]);
+      const lo = pat[known[i]], hi = pat[known[i+1]];
+      return [lo[0]+frac*(hi[0]-lo[0]), lo[1]+frac*(hi[1]-lo[1]), lo[2]+frac*(hi[2]-lo[2])];
+    }
+  }
+  return pat[known[known.length-1]];
+}
+
+const TIER_TEMPLATES = [
+  [1], [2], [3], [5], [10], [20], [30], [50], [100], [200], [350], [400], [600], [1000], [2000]
+];
+
+// ============================================================
+// Subscription multiple projection model
+// ============================================================
+
+function projectFinalMultiple(ipo) {
+  const curMult = ipo.subscription_multiple || 0;
+  const marginAmt = ipo.margin_subscription_hkd || 0;
+  const totalShares = ipo.total_shares_offered || 100_000_000;
+  const priceMid = ((ipo.offer_price_low || 0) + (ipo.offer_price_high || 0)) / 2 || 10;
+  const subStart = ipo.subscription_start;
+  const subEnd = ipo.subscription_end;
+
+  // Calculate retail tranche HKD size (initial 10% of offer)
+  const retailShares = totalShares * 0.10;
+  const retailHkd = retailShares * priceMid;
+
+  // === Method 1: Time-based projection ===
+  let timeBasedProjection = curMult;
+  let completionPct = 100;
+  let daysRemaining = 0;
+  let daysTotal = 0;
+
+  if (subStart && subEnd) {
+    const start = new Date(subStart);
+    const end = new Date(subEnd);
+    const now = new Date();
+    // Use today if within period; if before, use start; if after, use end
+    const effectiveNow = now < start ? start : (now > end ? end : now);
+    daysTotal = Math.max(1, Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1);
+    const daysElapsed = Math.max(0, Math.ceil((effectiveNow - start) / (1000 * 60 * 60 * 24)));
+    daysRemaining = Math.max(0, daysTotal - daysElapsed);
+
+    // Typical HK IPO subscription progress: most funds arrive in the last 2 days
+    // Use power-1.8 curve; very early stages have inherent uncertainty
+    const progressRatio = daysElapsed / Math.max(1, daysTotal);
+    completionPct = Math.round(Math.pow(progressRatio, 1.8) * 100);
+    completionPct = Math.min(100, Math.max(3, completionPct));
+
+    if (completionPct >= 100) {
+      timeBasedProjection = curMult;
+    } else {
+      let raw = curMult / (completionPct / 100);
+      // Cap extreme projections: at very low completion%, noise dominates
+      timeBasedProjection = Math.min(raw, curMult * 6);
+    }
+  }
+
+  // === Method 2: Margin-based projection ===
+  let marginBasedProjection = null;
+  if (marginAmt > 0 && retailHkd > 0) {
+    // Margin typically represents 55-75% of retail subscription
+    // Cash subscription makes up the rest
+    const marginRatio = 0.65;
+    const impliedTotalSub = marginAmt / marginRatio;
+    marginBasedProjection = impliedTotalSub / retailHkd;
+  }
+
+  // === Blend projections ===
+  let projectedFinal = curMult;
+  let confidence = "low";
+  let method = "";
+  const details = [];
+
+  if (daysRemaining === 0 && subStart && subEnd) {
+    // Subscription period ended — use current as final
+    projectedFinal = Math.max(curMult, marginBasedProjection || curMult);
+    confidence = "high";
+    method = "认购期已结束，当前倍数为最终数据";
+    details.push(`当前认购倍数: ${curMult.toFixed(1)}x`);
+    if (marginBasedProjection && marginBasedProjection > curMult) {
+      details.push(`保证金隐含倍数: ${marginBasedProjection.toFixed(1)}x（可能存在延迟）`);
+    }
+  } else if (marginBasedProjection !== null && daysRemaining > 0) {
+    // Have margin data — use weighted blend
+    // Weight: time-based has more weight early, margin-based has more weight late
+    const timeWeight = daysRemaining > 2 ? 0.3 : (daysRemaining > 0 ? 0.5 : 0.7);
+    const marginWeight = 1 - timeWeight;
+    projectedFinal = timeBasedProjection * timeWeight + marginBasedProjection * marginWeight;
+    method = `综合时间进度(${timeBasedProjection.toFixed(1)}x)与保证金数据(${marginBasedProjection.toFixed(1)}x)`;
+    confidence = daysRemaining <= 1 ? "medium" : "low";
+
+    details.push(`当前倍数: ${curMult.toFixed(1)}x（认购进度约 ${completionPct}%）`);
+    details.push(`时间推演预估: ${timeBasedProjection.toFixed(1)}x`);
+    details.push(`保证金隐含: ${marginBasedProjection.toFixed(1)}x（保证金 ${(marginAmt/1e8).toFixed(1)}亿 HKD）`);
+    details.push(`剩余 ${daysRemaining} 天 / 共 ${daysTotal} 天`);
+    if (marginBasedProjection > 50 && curMult < 10) {
+      details.push(`⚠ 保证金数据显示实际热度远超当前倍数，最后一天可能爆发`);
+    }
+  } else if (daysRemaining > 0) {
+    // No margin data — pure time-based projection
+    projectedFinal = timeBasedProjection;
+    method = `基于时间进度推算（认购进度约 ${completionPct}%）`;
+    confidence = daysRemaining <= 1 ? "medium" : "low";
+
+    details.push(`当前倍数: ${curMult.toFixed(1)}x`);
+    details.push(`剩余 ${daysRemaining} 天 / 共 ${daysTotal} 天`);
+    details.push(`按典型节奏预估最终: ${projectedFinal.toFixed(1)}x`);
+    details.push(`⚠ 无保证金数据，建议补充以提高预测准确度`);
+  } else {
+    projectedFinal = curMult;
+    confidence = "low";
+    method = "无认购期数据，使用当前倍数";
+    details.push(`当前倍数: ${curMult.toFixed(1)}x`);
+  }
+
+  // Clamp projection to reasonable range; beyond ~2000x is lottery territory
+  projectedFinal = Math.max(0.1, Math.min(projectedFinal, 2000));
+
+  return {
+    current_multiple: curMult,
+    projected_final: projectedFinal,
+    completion_pct: completionPct,
+    days_remaining: daysRemaining,
+    days_total: daysTotal,
+    confidence,
+    method,
+    details,
+    margin_implied: marginBasedProjection,
+    time_based: timeBasedProjection,
+  };
+}
+
+function predictAllotment(ipo) {
+  const lotSize = ipo.lot_size || 100;
+  const priceHigh = ipo.offer_price_high || 10;
+  const boundary = 5_000_000;
+
+  // Use projected final multiple for prediction
+  const projection = projectFinalMultiple(ipo);
+  const mult = projection.projected_final;
+
+  const bin = getBin(mult);
+  const notes = [...projection.details];
+  const clawback = mult < 15 ? 0.10 : mult < 50 ? 0.20 : mult < 100 ? 0.30 : 0.50;
+  notes.push(`预测回拨比例: ${(clawback*100).toFixed(0)}%（基于预估最终 ${mult.toFixed(1)}x）`);
+
+  const tiers = [];
+  for (const [lots] of TIER_TEMPLATES) {
+    let actualLots = lots;
+    let totalHkd = lots * lotSize * priceHigh;
+    let group = totalHkd < boundary ? "甲组" : "乙组";
+
+    let label;
+    if (lots === 350) {
+      actualLots = Math.floor(boundary / (lotSize * priceHigh));
+      if (actualLots < 1) actualLots = 1;
+      totalHkd = actualLots * lotSize * priceHigh;
+      group = "甲组";
+      label = "甲组尾";
+    } else if (lots === 400) {
+      actualLots = Math.ceil(boundary / (lotSize * priceHigh)) + 1;
+      totalHkd = actualLots * lotSize * priceHigh;
+      group = "乙组";
+      label = "乙组头";
+    } else {
+      label = `${actualLots}手`;
+    }
+
+    const [minR, avgR, maxR] = interpolateRate(bin, actualLots);
+    const predictedLots = actualLots * (avgR / 100);
+
+    let rec;
+    if (avgR >= 80) rec = "稳中";
+    else if (avgR >= 30) rec = "大概率中";
+    else if (avgR >= 5) rec = "有机会";
+    else if (avgR >= 1) rec = "博一下";
+    else rec = "抽奖";
+
+    tiers.push({ tier_id: label, lots: actualLots, group, cost_hkd: totalHkd,
+      win_rate_pct: avgR, win_rate_min: minR, win_rate_max: maxR,
+      predicted_lots: predictedLots, recommendation: rec });
+  }
+
+  return {
+    subscription_multiple: mult,
+    current_multiple: projection.current_multiple,
+    projection,
+    notes,
+    tiers,
+  };
+}
+
+// ============================================================
+// Market data
+// ============================================================
+function getMarketData() {
+  return {
+    hsi_level: 19600,
+    hsi_change_1m: 3.2,
+    recent_ipo_returns: [8.5, -2.3, 15.0, 3.2, -0.8, 22.1, 6.7, -4.5, 12.0, 1.5],
+    avg_first_day_return: 6.14,
+    break_even_pct: 30.0,
+    updated: "2026-05-25",
+  };
+}
+
+// ============================================================
+// State
+// ============================================================
+const STORAGE_KEY = "hk_ipo_data";
+let ipos = [];
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) ipos = JSON.parse(raw);
+  } catch(e) { ipos = []; }
+}
+
+function saveData() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(ipos));
+}
+
+// ============================================================
+// Render
+// ============================================================
+function renderAll() {
+  renderIpoList();
+  renderMarket();
+}
+
+function renderIpoList() {
+  const el = document.getElementById('ipoList');
+  if (ipos.length === 0) {
+    el.innerHTML = '<div class="empty">暂无IPO数据<br><small>点击「加载示例数据」或「手动录入」开始分析</small></div>';
+    return;
+  }
+
+  const sorted = [...ipos].map(ipo => ({ ipo, score: scoreIPO(ipo) }));
+  sorted.sort((a, b) => b.score.total - a.score.total);
+
+  el.innerHTML = sorted.map(({ ipo, score }) => {
+    const d = ipo, s = score;
+    const sc = s.total;
+    const color = sc >= 80 ? 'var(--green)' : sc >= 65 ? '#7cb342' : sc >= 50 ? 'var(--amber)' : sc >= 30 ? '#e8714b' : 'var(--red)';
+    const mult = d.subscription_multiple || 0;
+    const proj = projectFinalMultiple(d);
+    const projMult = proj.projected_final;
+    const showProj = projMult > mult * 1.15 && proj.days_remaining > 0;
+    const multPct = Math.min(mult / 200 * 100, 100);
+    const multColor = mult >= 100 ? 'var(--red)' : mult >= 50 ? '#e8714b' : mult >= 15 ? 'var(--amber)' : 'var(--green)';
+    const price = d.offer_price_high ? `HK$ ${(d.offer_price_low||0).toFixed(2)} - ${d.offer_price_high.toFixed(2)}` : '—';
+    const lot = d.lot_size ? `${d.lot_size}股` : '—';
+    const entry = d.lot_size && d.offer_price_high ? `HK$ ${(d.lot_size * d.offer_price_high).toLocaleString()}` : '—';
+    const uw = (d.underwriters || []).slice(0, 2).join(', ') || '未知';
+    const recClass = { strong_buy: 'rec-strong', recommend: 'rec-good', neutral: 'rec-neutral', avoid: 'rec-bad', strong_avoid: 'rec-bad' }[s.recommendation] || '';
+
+    return `
+      <div class="ipo-card" onclick="showDetail('${d.stock_code}')">
+        <div class="ipo-top">
+          <div>
+            <div class="ipo-code">${d.stock_code}</div>
+            <div class="ipo-name">${d.stock_name_cn}</div>
+          </div>
+          <div class="ipo-score-badge" style="background:${color}22;color:${color};border:1px solid ${color}44">${sc}</div>
+        </div>
+        <div class="ipo-meta">
+          <div class="ipo-meta-item">招股价 <strong>${price}</strong></div>
+          <div class="ipo-meta-item">入场费 <strong>${entry}</strong></div>
+          <div class="ipo-meta-item">保荐 <strong>${uw}</strong></div>
+        </div>
+        <div class="mult-bar-wrap">
+          <span style="color:var(--text2)">超购</span>
+          <div class="mult-bar"><div class="mult-bar-fill" style="width:${multPct}%;background:${multColor}"></div></div>
+          <span class="mult-label" style="color:${multColor}">${mult.toFixed(1)}x${showProj ? ` → ${projMult.toFixed(0)}x?` : ''}</span>
+        </div>
+        ${showProj ? `
+        <div style="font-size:0.65rem;color:var(--amber);margin-top:3px;padding-left:2px">
+          保证金数据预示最终可能达 ~${projMult.toFixed(0)}x（剩余${proj.days_remaining}天）
+        </div>` : ''}
+        <div class="ipo-bottom">
+          <div class="ipo-tags">
+            <span class="tag">${d.industry_sector || '行业未知'}</span>
+            ${mult >= 50 ? '<span class="tag" style="color:var(--red);border-color:#da363355">热门</span>' : ''}
+            ${(d.cornerstones||[]).length > 0 ? '<span class="tag">有基石</span>' : ''}
+            ${d.data_source === 'manual' ? '<span class="tag" style="color:var(--blue)">手动录入</span>' : ''}
+          </div>
+          <span class="tag">${s.recommendation_label}</span>
+        </div>
+      </div>`;
+  }).join('');
+}
+
+function renderMarket() {
+  const el = document.getElementById('marketPanel');
+  const m = getMarketData();
+  const hsiUp = m.hsi_change_1m >= 0;
+  const ipoReturns = m.recent_ipo_returns || [];
+  const maxRet = Math.max(...ipoReturns.map(Math.abs), 20);
+
+  el.innerHTML = `
+    <div class="card">
+      <div class="card-header">市场环境</div>
+      <div style="margin-bottom:12px">
+        <div style="font-size:0.7rem;color:var(--text2);margin-bottom:2px">恒生指数</div>
+        <div style="display:flex;align-items:baseline">
+          <span class="hsi-big">${(m.hsi_level||19600).toLocaleString()}</span>
+          <span style="font-size:0.82rem;margin-left:8px;font-weight:600;color:${hsiUp ? 'var(--green)' : 'var(--red)'}">${hsiUp?'+':''}${m.hsi_change_1m?.toFixed(1)}%</span>
+        </div>
+      </div>
+      <div class="mkt-row"><span class="label">近期新股首日平均</span><span class="val ${m.avg_first_day_return >= 0 ? 'up' : 'down'}">${m.avg_first_day_return >= 0 ? '+' : ''}${m.avg_first_day_return?.toFixed(1)}%</span></div>
+      <div class="mkt-row"><span class="label">破发比例</span><span class="val">${m.break_even_pct?.toFixed(0)}%</span></div>
+      <div style="margin-top:10px;font-size:0.7rem;color:var(--text2);margin-bottom:4px">近期新股首日表现</div>
+      <div style="display:flex;gap:3px;align-items:flex-end;height:36px">
+        ${ipoReturns.map(r => `<div style="flex:1;background:${r>=0?'var(--green)':'var(--red)'};height:${Math.abs(r)/maxRet*34+2}px;border-radius:2px" title="${r>=0?'+':''}${r.toFixed(1)}%"></div>`).join('')}
+      </div>
+      <div style="font-size:0.68rem;color:var(--text3);margin-top:10px">已录入 <strong>${ipos.length}</strong> 只IPO</div>
+    </div>
+    <div class="card">
+      <div class="card-header">快速操作</div>
+      <div style="display:flex;flex-direction:column;gap:6px">
+        <button class="btn" onclick="addSampleData()" style="width:100%">加载示例数据</button>
+        <button class="btn btn-accent" onclick="showManualForm()" style="width:100%">手动录入新股</button>
+        <button class="btn" onclick="if(confirm('确定清除所有IPO数据？')){ipos=[];saveData();renderAll();toast('已清除')}" style="width:100%;color:var(--red)">清除全部数据</button>
+      </div>
+      <div style="font-size:0.68rem;color:var(--text3);margin-top:10px">
+        数据存储在浏览器本地，不会上传。<br>
+        仅供参考，不构成投资建议。
+      </div>
+    </div>
+  `;
+}
+
+// ============================================================
+// Detail Modal
+// ============================================================
+function showDetail(code) {
+  const ipo = ipos.find(i => i.stock_code === code);
+  if (!ipo) return;
+
+  const score = scoreIPO(ipo);
+  const allot = predictAllotment(ipo);
+  const sc = score.total;
+  const color = sc >= 80 ? 'var(--green)' : sc >= 65 ? '#7cb342' : sc >= 50 ? 'var(--amber)' : sc >= 30 ? '#e8714b' : 'var(--red)';
+
+  const html = `
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <div style="margin-bottom:16px">
+      <div style="font-size:0.78rem;color:var(--text2)">${ipo.stock_code} · ${ipo.industry_sector || '行业未知'}</div>
+      <div style="font-size:1.2rem;font-weight:700">${ipo.stock_name_cn}</div>
+      ${ipo.stock_name_en ? `<div style="font-size:0.78rem;color:var(--text2)">${ipo.stock_name_en}</div>` : ''}
+    </div>
+
+    <div style="display:flex;align-items:center;gap:18px;padding:14px 0">
+      <div style="width:85px;height:85px;border-radius:50%;border:5px solid ${color};display:flex;align-items:center;justify-content:center;flex-shrink:0">
+        <div style="text-align:center">
+          <div style="font-size:1.5rem;font-weight:800;color:${color}">${sc}</div>
+          <div style="font-size:0.58rem;color:var(--text2)">/100</div>
+        </div>
+      </div>
+      <div>
+        <div style="font-size:1rem;font-weight:700;color:${color};margin-bottom:3px">${score.recommendation_label}</div>
+        <div style="font-size:0.76rem;color:var(--text2)">${score.factors.length} 项因子加权评分</div>
+        ${score.warnings.map(w => `<div style="font-size:0.7rem;color:var(--amber);margin-top:2px">⚠ ${w}</div>`).join('')}
+      </div>
+    </div>
+
+    <div class="section-title">评分详情</div>
+    ${score.factors.map(f => `
+      <div class="factor-row">
+        <span class="fname">${f.name}</span>
+        <div class="fbar-wrap"><div class="fbar" style="width:${f.raw}%;background:${f.raw>=70?'var(--green)':f.raw>=45?'var(--amber)':'var(--red)'}"></div></div>
+        <span class="fscore" style="color:${f.raw>=70?'var(--green)':f.raw>=45?'var(--amber)':'var(--red)'}">${f.raw.toFixed(0)}</span>
+        <span class="fweight">权${f.weight}%</span>
+      </div>
+      <div style="font-size:0.68rem;color:var(--text3);margin:-1px 0 4px 85px">${f.explanation}</div>
+    `).join('')}
+
+    <div class="section-title">中签率预测 <span style="font-weight:400;font-size:0.73rem;color:var(--text2)">预估最终 ${allot.subscription_multiple.toFixed(1)}x</span></div>
+    ${allot.current_multiple !== allot.subscription_multiple ? `
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;padding:10px 14px;background:var(--elevated);border-radius:8px;border-left:3px solid var(--blue)">
+        <div style="flex:1">
+          <div style="font-size:0.78rem;font-weight:600;color:var(--text)">动态超购推演</div>
+          <div style="font-size:0.72rem;color:var(--text2);margin-top:2px">
+            当前 <span style="color:var(--amber);font-weight:600">${allot.current_multiple.toFixed(1)}x</span>
+            → 预估最终 <span style="color:var(--blue);font-weight:600">${allot.subscription_multiple.toFixed(1)}x</span>
+            <span style="color:var(--text3)">（置信度: ${allot.projection.confidence==='high'?'高':allot.projection.confidence==='medium'?'中':'低'}）</span>
+          </div>
+        </div>
+      </div>
+    ` : ''}
+    <div style="font-size:0.7rem;color:var(--text3);margin-bottom:6px">${allot.notes.join(' · ')}</div>
+    <table class="allo-table">
+      <thead><tr><th>档位</th><th>组别</th><th>金额(HKD)</th><th>中签率</th><th>范围</th><th>预测中签</th><th>建议</th></tr></thead>
+      <tbody>
+        ${allot.tiers.map(t => {
+          let rc = t.win_rate_pct >= 30 ? 'allo-rate-high' : t.win_rate_pct >= 5 ? 'allo-rate-mid' : 'allo-rate-low';
+          let tc = { '稳中':'stable','大概率中':'likely','有机会':'chance','博一下':'chance','抽奖':'gamble' }[t.recommendation] || 'gamble';
+          return `<tr>
+            <td style="font-weight:600">${t.tier_id}</td>
+            <td style="color:var(--text2)">${t.group}</td>
+            <td>${t.cost_hkd.toLocaleString()}</td>
+            <td class="${rc}" style="font-weight:600">${t.win_rate_pct.toFixed(2)}%</td>
+            <td style="font-size:0.7rem;color:var(--text3)">${t.win_rate_min.toFixed(2)}%~${t.win_rate_max.toFixed(2)}%</td>
+            <td>${t.predicted_lots.toFixed(2)}手</td>
+            <td><span class="rec-tag" style="background:${t.recommendation==='稳中'?'#1b3a2a':t.recommendation==='大概率中'?'#1b3025':t.recommendation==='有机会'?'#332b1a':'#3a1b1b'};color:${t.recommendation==='稳中'?'var(--green)':t.recommendation==='大概率中'?'#7cb342':t.recommendation==='有机会'?'var(--amber)':'var(--red)'}">${t.recommendation}</span></td>
+          </tr>`;
+        }).join('')}
+      </tbody>
+    </table>
+
+    <div class="section-title">基本信息</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;font-size:0.78rem">
+      <div><span style="color:var(--text2)">招股价:</span> ${ipo.offer_price_low ? `HK$ ${ipo.offer_price_low.toFixed(2)} - ${ipo.offer_price_high?.toFixed(2)}` : '—'}</div>
+      <div><span style="color:var(--text2)">每手股数:</span> ${ipo.lot_size || '—'}股</div>
+      <div><span style="color:var(--text2)">入场费:</span> ${ipo.lot_size && ipo.offer_price_high ? `HK$ ${(ipo.lot_size * ipo.offer_price_high).toLocaleString()}` : '—'}</div>
+      <div><span style="color:var(--text2)">发行股数:</span> ${ipo.total_shares_offered ? (ipo.total_shares_offered).toFixed(0) + '万股' : '—'}</div>
+      <div><span style="color:var(--text2)">保荐人:</span> ${(ipo.underwriters||[]).join(', ') || '—'}</div>
+      <div><span style="color:var(--text2)">基石投资者:</span> ${(ipo.cornerstones||[]).map(c=>c.name).join(', ') || '无'}</div>
+      <div><span style="color:var(--text2)">认购期:</span> ${ipo.subscription_start ? ipo.subscription_start + ' ~ ' + (ipo.subscription_end||'') : '—'}</div>
+      <div><span style="color:var(--text2)">上市日:</span> ${ipo.listing_date || '—'}</div>
+      <div style="grid-column:1/-1"><span style="color:var(--text2)">募资用途:</span> <span style="font-size:0.76rem">${ipo.use_of_proceeds || '—'}</span></div>
+    </div>
+
+    <div style="margin-top:20px;padding-top:10px;border-top:1px solid var(--border);display:flex;gap:8px">
+      <button class="btn" style="color:var(--red);font-size:0.73rem" onclick="deleteIPO('${ipo.stock_code}')">删除此IPO</button>
+    </div>
+    <div style="margin-top:12px;font-size:0.68rem;color:var(--text3)">
+      以上所有评分及预测仅供参考，不构成投资建议。股市有风险，投资需谨慎。
+    </div>
+  `;
+
+  document.getElementById('modalContent').innerHTML = html;
+  document.getElementById('modalOverlay').classList.add('active');
+}
+
+function closeModal() { document.getElementById('modalOverlay').classList.remove('active'); }
+function deleteIPO(code) {
+  if (!confirm(`确定删除 ${code}？`)) return;
+  ipos = ipos.filter(i => i.stock_code !== code);
+  saveData(); renderAll(); closeModal(); toast('已删除');
+}
+
+// ============================================================
+// Manual Entry
+// ============================================================
+function showManualForm() { document.getElementById('manualOverlay').classList.add('active'); document.getElementById('manualMsg').innerHTML = ''; }
+function closeManualForm() { document.getElementById('manualOverlay').classList.remove('active'); }
+
+function submitManual() {
+  const g = id => document.getElementById(id).value;
+  const pf = v => { if (v === '' || v == null) return null; const n = parseFloat(v); return isNaN(n) ? null : n; };
+  const pi = v => { if (v === '' || v == null) return null; const n = parseInt(v); return isNaN(n) ? null : n; };
+  const plist = (v, scale) => {
+    if (!v || !v.trim()) return [];
+    return v.split(',').map(x => { const n = parseFloat(x.trim()); return isNaN(n) ? 0 : n * (scale||1); }).filter(n => n !== 0);
+  };
+
+  const data = {
+    stock_code: g('mf_code').trim(),
+    stock_name_cn: g('mf_name').trim(),
+    offer_price_low: pf(g('mf_plow')),
+    offer_price_high: pf(g('mf_phigh')),
+    lot_size: pi(g('mf_lot')) || 100,
+    total_shares_offered: (pf(g('mf_shares')) || 100) * 1e6,
+    subscription_multiple: pf(g('mf_mult')) || 0,
+    margin_subscription_hkd: pf(g('mf_margin')) ? pf(g('mf_margin')) * 1e8 : null,
+    industry_sector: g('mf_sector').trim(),
+    underwriters: g('mf_uw').split(',').map(s=>s.trim()).filter(Boolean),
+    cornerstones: g('mf_cs').split(',').map(s => {
+      const p = s.trim();
+      if (!p) return null;
+      const [name, pctStr] = p.split(':').map(x=>x.trim());
+      return { name, pct: parseFloat(pctStr) || 0 };
+    }).filter(Boolean),
+    revenue_history: plist(g('mf_rev'), 1e8),
+    net_profit_history: plist(g('mf_profit'), 1e8),
+    pe_ratio_low: pf(g('mf_pe_low')),
+    pe_ratio_high: pf(g('mf_pe_high')),
+    subscription_start: g('mf_start') || null,
+    subscription_end: g('mf_end') || null,
+    listing_date: g('mf_listing') || null,
+    use_of_proceeds: g('mf_use').trim(),
+    data_source: 'manual',
+    last_updated: new Date().toISOString(),
+  };
+
+  if (!data.stock_code || !data.stock_name_cn) {
+    document.getElementById('manualMsg').innerHTML = '<span style="color:var(--red)">请至少填写股票代码和名称</span>';
+    return;
+  }
+
+  // Replace if same code
+  const existingIdx = ipos.findIndex(i => i.stock_code === data.stock_code);
+  if (existingIdx >= 0) ipos[existingIdx] = data;
+  else ipos.push(data);
+
+  saveData();
+  const score = scoreIPO(data);
+  document.getElementById('manualMsg').innerHTML = `<span style="color:var(--green)">已保存！综合评分: ${score.total}/100 — ${score.recommendation_label}</span>`;
+  setTimeout(() => { closeManualForm(); renderAll(); }, 800);
+}
+
+// ============================================================
+// Sample data
+// ============================================================
+function addSampleData() {
+  const now = new Date();
+  const fmt = d => d.toISOString().split('T')[0];
+  const today = fmt(now);
+
+  // Helper: date offset in days
+  const dOff = (days) => { const d = new Date(now); d.setDate(d.getDate() + days); return fmt(d); };
+
+  const samples = [
+    {
+      stock_code: "09999", stock_name_cn: "示例AI科技集团", stock_name_en: "Demo AI Tech Group",
+      offer_price_low: 12.50, offer_price_high: 14.80, lot_size: 200,
+      total_shares_offered: 100_000_000, subscription_multiple: 18.5,
+      margin_subscription_hkd: 5_000_000_000,  // 50亿保证金 → 隐含~56x，远超当前18.5x
+      underwriters: ["中金公司","高盛","海通国际"],
+      cornerstones: [{name:"红杉",pct:15},{name:"淡马锡",pct:8}],
+      revenue_history: [52_00_000_000, 78_00_000_000, 105_00_000_000],
+      net_profit_history: [-5_00_000_000, 2_00_000_000, 11_00_000_000],
+      revenue_cagr: 42.0, pe_ratio_low: 22.7, pe_ratio_high: 26.9,
+      industry_sector: "人工智能",
+      use_of_proceeds: "45%用于研发投入及技术升级，25%用于市场拓展，15%用于潜在收购，10%用于补充营运资金，5%用于偿还贷款",
+      // 认购期还剩3天，保证金数据比当前倍数显示的要热
+      subscription_start: dOff(-2), subscription_end: dOff(3), listing_date: dOff(10),
+      data_source: "sample", last_updated: new Date().toISOString(),
+    },
+    {
+      stock_code: "08888", stock_name_cn: "示例消费品牌", stock_name_en: "Demo Consumer Brand",
+      offer_price_low: 8.00, offer_price_high: 9.50, lot_size: 500,
+      total_shares_offered: 50_000_000, subscription_multiple: 2.3,
+      margin_subscription_hkd: 70_000_000,  // 7000万保证金，冷门，与当前2.3x一致
+      underwriters: ["摩根士丹利","招银国际"],
+      cornerstones: [],
+      revenue_history: [18_00_000_000, 21_00_000_000, 24_00_000_000],
+      net_profit_history: [3_00_000_000, 3_50_000_000, 4_20_000_000],
+      revenue_cagr: 15.5, pe_ratio_low: 19.0, pe_ratio_high: 22.6,
+      industry_sector: "消费品牌",
+      use_of_proceeds: "60%用于开设新门店及渠道扩张，25%用于品牌营销，15%用于一般公司用途",
+      // 认购期还剩1天，即将截止，倍数偏低
+      subscription_start: dOff(-4), subscription_end: dOff(1), listing_date: dOff(8),
+      data_source: "sample", last_updated: new Date().toISOString(),
+    },
+    {
+      stock_code: "07777", stock_name_cn: "示例生物医药", stock_name_en: "Demo BioPharma",
+      offer_price_low: 22.00, offer_price_high: 26.00, lot_size: 100,
+      total_shares_offered: 60_000_000, subscription_multiple: 85.0,
+      margin_subscription_hkd: 30_000_000_000,  // 300亿保证金，极度火爆→隐含~320x
+      underwriters: ["高盛","摩根士丹利","中金公司","中信证券"],
+      cornerstones: [{name:"GIC",pct:12},{name:"高瓴",pct:10},{name:"社保基金",pct:5}],
+      revenue_history: [1_50_000_000, 3_20_000_000, 8_00_000_000],
+      net_profit_history: [-8_00_000_000, -4_50_000_000, -1_80_000_000],
+      revenue_cagr: 131.0,
+      industry_sector: "生物医药",
+      use_of_proceeds: "55%用于在研药物临床试验及研发，20%用于建设生产基地，15%用于销售团队建设，10%用于一般公司用途",
+      // 认购期还剩4天，保证金已经爆了，预示最终可能>500x
+      subscription_start: dOff(-1), subscription_end: dOff(4), listing_date: dOff(12),
+      data_source: "sample", last_updated: new Date().toISOString(),
+    },
+  ];
+
+  samples.forEach(s => {
+    const idx = ipos.findIndex(i => i.stock_code === s.stock_code);
+    if (idx >= 0) ipos[idx] = s;
+    else ipos.push(s);
+  });
+
+  saveData(); renderAll();
+  toast('已加载 3 只示例IPO');
+}
+
+// ============================================================
+// Utilities
+// ============================================================
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), 2000);
+}
+
+// ============================================================
+// Init
+// ============================================================
+loadData();
+renderAll();
+</script>
+</body>
+</html>

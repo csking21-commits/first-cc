@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>套利交易系统</title>
+<style>
+  :root { --bg:#0f1117; --card:#1a1d27; --text:#e4e6eb; --muted:#8b8fa3;
+          --green:#00c853; --red:#ff1744; --blue:#448aff; --yellow:#ffd740; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { font-family: system-ui, -apple-system, sans-serif; background:var(--bg);
+         color:var(--text); padding:24px; min-height:100vh; }
+  h1 { font-size:24px; margin-bottom:24px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:16px; }
+  .card { background:var(--card); border-radius:12px; padding:20px; }
+  .card h2 { font-size:16px; color:var(--muted); margin-bottom:12px; text-transform:uppercase; letter-spacing:.5px; }
+  .stat { display:flex; justify-content:space-between; padding:6px 0; border-bottom:1px solid rgba(255,255,255,.05); }
+  .stat .label { color:var(--muted); }
+  .stat .value { font-weight:600; }
+  .green { color:var(--green); } .red { color:var(--red); }
+  .badge { display:inline-block; padding:2px 8px; border-radius:6px; font-size:12px; font-weight:600; }
+  .badge-running { background:rgba(0,200,83,.15); color:var(--green); }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:8px 4px; border-bottom:1px solid rgba(255,255,255,.05); font-size:14px; }
+  th { color:var(--muted); font-weight:500; }
+  .refresh { font-size:12px; color:var(--muted); margin-top:8px; }
+  .indicator { width:8px; height:8px; border-radius:50%; display:inline-block; margin-right:6px; }
+  .indicator-alive { background:var(--green); animation:pulse 2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+</style>
+</head>
+<body>
+<h1>套利交易系统 — Dashboard</h1>
+
+<div class="grid" id="app">
+  <div class="card">
+    <h2>系统状态</h2>
+    <div class="stat"><span class="label">状态</span><span class="value"><span class="indicator indicator-alive"></span>运行中</span></div>
+    <div class="stat"><span class="label">持仓数</span><span class="value" id="pos-count">—</span></div>
+    <div class="stat"><span class="label">消息通道</span><span class="value" id="channels">—</span></div>
+    <div class="refresh">自动刷新: 2s</div>
+  </div>
+
+  <div class="card">
+    <h2>P&L</h2>
+    <div class="stat"><span class="label">已实现盈亏</span><span class="value" id="pnl-realized">—</span></div>
+    <div class="stat"><span class="label">未实现盈亏</span><span class="value" id="pnl-unrealized">—</span></div>
+    <div class="stat"><span class="label">总盈亏</span><span class="value" style="font-size:18px" id="pnl-total">—</span></div>
+  </div>
+
+  <div class="card">
+    <h2>策略状态</h2>
+    <div id="strategies">加载中...</div>
+  </div>
+
+  <div class="card" style="grid-column:1/-1">
+    <h2>当前持仓</h2>
+    <table>
+      <thead><tr><th>策略</th><th>交易所</th><th>标的</th><th>净持仓</th><th>均价</th><th>标记价</th><th>未实现盈亏</th><th>已实现盈亏</th></tr></thead>
+      <tbody id="positions-body"><tr><td colspan="8">暂无持仓</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+async function refresh() {
+  try {
+    const [status, pnl, positions] = await Promise.all([
+      fetch('/api/v1/status').then(r=>r.json()),
+      fetch('/api/v1/pnl').then(r=>r.json()),
+      fetch('/api/v1/positions').then(r=>r.json()),
+    ]);
+    document.getElementById('pos-count').textContent = status.positions_count;
+    document.getElementById('channels').textContent = status.channels?.length || 0;
+    const pReal = document.getElementById('pnl-realized');
+    pReal.textContent = '$' + pnl.total_realized.toFixed(2);
+    pReal.className = 'value ' + (pnl.total_realized >= 0 ? 'green' : 'red');
+    const pUnreal = document.getElementById('pnl-unrealized');
+    pUnreal.textContent = '$' + pnl.total_unrealized.toFixed(2);
+    pUnreal.className = 'value ' + (pnl.total_unrealized >= 0 ? 'green' : 'red');
+    const pTotal = document.getElementById('pnl-total');
+    pTotal.textContent = '$' + pnl.total_pnl.toFixed(2);
+    pTotal.className = 'value ' + (pnl.total_pnl >= 0 ? 'green' : 'red');
+
+    const tb = document.getElementById('positions-body');
+    if (positions.positions.length === 0) {
+      tb.innerHTML = '<tr><td colspan="8">暂无持仓</td></tr>';
+    } else {
+      tb.innerHTML = positions.positions.map(p => `<tr>
+        <td>${p.strategy}</td><td>${p.exchange}</td><td>${p.symbol}</td>
+        <td>${p.net_qty}</td><td>${p.avg_entry}</td><td>${p.mark_price}</td>
+        <td class="${p.unrealized_pnl>=0?'green':'red'}">$${p.unrealized_pnl.toFixed(2)}</td>
+        <td class="${p.realized_pnl>=0?'green':'red'}">$${p.realized_pnl.toFixed(2)}</td>
+      </tr>`).join('');
+    }
+
+    fetch('/api/v1/strategies').then(r=>r.json()).then(data => {
+      document.getElementById('strategies').innerHTML =
+        (data.strategies||[]).map(s =>
+          `<div class="stat"><span class="label">${s.id}</span>
+           <span class="value"><span class="badge badge-running">${s.status}</span> PnL: $${s.total_pnl_usd.toFixed(2)}</span></div>`
+        ).join('') || '无活跃策略';
+    });
+  } catch(e) { console.error(e); }
+}
+refresh();
+setInterval(refresh, 2000);
+</script>
+</body>
+</html>
